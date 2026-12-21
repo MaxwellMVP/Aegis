@@ -2,6 +2,19 @@
 
 Локальний менеджер паролів для Windows x64 і розширення для браузерів на базі Chromium (Chrome, Brave, Edge, Vivaldi, Opera, Chromium). Інтерфейс українською. Застосунок використовує Microsoft Edge WebView2 Runtime для відображення вбудованого інтерфейсу.
 
+## Інтерфейс
+
+![Головне вікно сховища Aegis](docs/preview-vault.png)
+
+<details>
+<summary>Інші скріншоти (екран розблокування, генератор паролів, розширення для браузера)</summary>
+
+| Екран розблокування | Генератор паролів | Розширення для браузера |
+|---|---|---|
+| ![Екран розблокування](docs/preview-unlock.png) | ![Генератор паролів](docs/preview-generator.png) | ![Розширення для браузера](docs/preview-extension.png) |
+
+</details>
+
 ## Варіанти постачання
 
 - **Installer (`Aegis-*-Windows-x64-Setup.exe`)** — встановлює програму в `%LOCALAPPDATA%\Programs\Aegis`, створює ярлики, автоматично реєструє Native Messaging для браузерів Chromium та зберігає сховище у `%LOCALAPPDATA%\Aegis\vault.aegis`.
