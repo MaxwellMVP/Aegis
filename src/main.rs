@@ -3,7 +3,9 @@
 mod browser;
 mod generator;
 mod import;
+mod settings;
 mod ui;
+mod updater;
 mod vault;
 
 fn main() -> ui::WindowResult {

@@ -58,6 +58,14 @@ jobs:
           }
           & $iscc "/DMyAppVersion=${{ steps.meta.outputs.version }}" .\installer\aegis.iss
 
+      - name: Generate SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          Get-ChildItem dist\Aegis-*-Windows-x64-* | ForEach-Object {
+            $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($_.Name)"
+          } | Set-Content -Path dist\SHA256SUMS.txt -Encoding ASCII
+
       - name: Upload Portable & Installer artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -65,6 +73,7 @@ jobs:
           path: |
             dist/Aegis-*-Windows-x64-Portable.zip
             dist/Aegis-*-Windows-x64-Setup.exe
+            dist/SHA256SUMS.txt
 
   release:
     needs: build-windows
@@ -86,3 +95,4 @@ jobs:
           files: |
             dist/Aegis-*-Windows-x64-Portable.zip
             dist/Aegis-*-Windows-x64-Setup.exe
+            dist/SHA256SUMS.txt

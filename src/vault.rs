@@ -55,7 +55,7 @@ pub struct Store {
 }
 
 pub struct Unlocked {
-    version: u8,
+    pub version: u8,
     salt: [u8; 16],
     key: Zeroizing<[u8; 32]>,
     pub entries: Vec<Entry>,
@@ -140,6 +140,17 @@ impl Store {
     #[cfg(test)]
     pub fn in_folder(folder: PathBuf) -> Self {
         Self { folder }
+    }
+
+    pub fn folder(&self) -> &std::path::Path {
+        &self.folder
+    }
+
+    pub fn is_portable() -> bool {
+        std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(|dir| dir.join(".portable").is_file()))
+            .unwrap_or(false)
     }
 
     pub fn windows() -> Result<Self> {

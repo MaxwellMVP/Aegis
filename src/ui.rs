@@ -18,7 +18,11 @@ use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWN
 use wry::{WebViewBuilder, WebViewBuilderExtWindows, http};
 use zeroize::{Zeroize, Zeroizing};
 
-use crate::vault::{Draft, Entry, RateLimiter, Store, Unlocked};
+use crate::{
+    settings::Settings,
+    updater::{self, UpdateInfo},
+    vault::{Draft, Entry, RateLimiter, Store, Unlocked},
+};
 
 pub type WindowResult = Result<(), Box<dyn std::error::Error>>;
 pub type Data = Result<Value, &'static str>;
@@ -86,6 +90,13 @@ pub enum Command {
     },
     Lock,
     Touch,
+    GetSettings,
+    SaveSettings {
+        idle_seconds: u64,
+        clipboard_seconds: u64,
+    },
+    CheckUpdate,
+    InstallUpdate,
     ConfirmAdd {
         title: String,
     },
@@ -237,6 +248,10 @@ pub fn run(
 }
 
 pub fn desktop(store: Result<Store, &'static str>) -> WindowResult {
+    let settings = store
+        .as_ref()
+        .map(|s| Settings::load(s.folder()))
+        .unwrap_or_default();
     run(
         "Aegis",
         [1100.0, 670.0],
@@ -249,6 +264,8 @@ pub fn desktop(store: Result<Store, &'static str>) -> WindowResult {
             limiter: RateLimiter::default(),
             copy_seq: Arc::new(AtomicU64::new(0)),
             last_copied: None,
+            settings,
+            pending_update: None,
         },
     )
 }
@@ -261,16 +278,30 @@ struct Desktop {
     limiter: RateLimiter,
     copy_seq: Arc<AtomicU64>,
     last_copied: Option<Zeroizing<String>>,
+    settings: Settings,
+    pending_update: Option<UpdateInfo>,
 }
 
 impl Desktop {
-    fn call(&mut self, command: Command) -> Data {
+    fn idle_duration(&self) -> Duration {
+        Duration::from_secs(self.settings.idle_seconds)
+    }
+
+    fn call(&mut self, command: Command) -> Outcome {
+        match self.call_data(command) {
+            Ok(Some(value)) => Outcome::open(Ok(value)),
+            Ok(None) => Outcome::close(),
+            Err(error) => Outcome::open(Err(error)),
+        }
+    }
+
+    fn call_data(&mut self, command: Command) -> Result<Option<Value>, &'static str> {
         let store = self.store.as_ref().map_err(|&error| error)?;
         match command {
-            Command::State => return Ok(json!({"mode": "desktop", "exists": store.exists()?})),
+            Command::State => return Ok(Some(json!({"mode": "desktop", "exists": store.exists()?}))),
             Command::Lock => {
                 self.expire();
-                return Ok(Value::Null);
+                return Ok(Some(Value::Null));
             }
             Command::Unlock { password } => {
                 self.limiter.check()?;
@@ -298,12 +329,53 @@ impl Desktop {
                 self.session = Some(store.create(&password)?);
             }
             command => {
+                let idle = self.idle_duration();
                 let session = self.session.as_mut().ok_or("Спочатку розблокуй сховище.")?;
                 if !matches!(command, Command::List) {
-                    self.deadline = Some(Instant::now() + IDLE);
+                    self.deadline = Some(Instant::now() + idle);
                 }
-                return match command {
+                let result: Data = match command {
                     Command::Touch => Ok(Value::Null),
+                    Command::GetSettings => Ok(json!({
+                        "idle_seconds": self.settings.idle_seconds,
+                        "clipboard_seconds": self.settings.clipboard_seconds,
+                        "version": env!("CARGO_PKG_VERSION"),
+                        "portable": Store::is_portable(),
+                        "vault_version": session.version,
+                        "vault_path": store.folder().join("vault.aegis").to_string_lossy(),
+                    })),
+                    Command::SaveSettings {
+                        idle_seconds,
+                        clipboard_seconds,
+                    } => {
+                        let mut next = Settings {
+                            idle_seconds,
+                            clipboard_seconds,
+                        };
+                        next.save(store.folder())?;
+                        self.settings = next;
+                        self.deadline = Some(Instant::now() + self.idle_duration());
+                        Ok(json!({
+                            "idle_seconds": self.settings.idle_seconds,
+                            "clipboard_seconds": self.settings.clipboard_seconds,
+                        }))
+                    }
+                    Command::CheckUpdate => {
+                        let info = updater::check_update(Store::is_portable())?;
+                        let value = serde_json::to_value(&info)
+                            .map_err(|_| "Не вдалося обробити дані оновлення.")?;
+                        self.pending_update = Some(info);
+                        Ok(value)
+                    }
+                    Command::InstallUpdate => {
+                        let info = self
+                            .pending_update
+                            .as_ref()
+                            .ok_or("Спочатку перевір наявність оновлень.")?;
+                        updater::install_update(Store::is_portable(), info)?;
+                        self.expire();
+                        return Ok(None);
+                    }
                     Command::List => {
                         store.refresh(session)?;
                         Ok(metadata(&session.entries, None))
@@ -325,6 +397,9 @@ impl Desktop {
                             .original
                             .as_ref()
                             .ok_or("Спочатку обери збережений запис.")?;
+                        if entry.draft.origin.is_empty() {
+                            return Err("Для цього запису не вказано адресу сайту.");
+                        }
                         let origin = crate::vault::site_origin(&entry.draft.origin)?;
                         let url = origin.encode_utf16().chain([0]).collect::<Vec<_>>();
                         let verb = "open".encode_utf16().chain([0]).collect::<Vec<_>>();
@@ -349,7 +424,7 @@ impl Desktop {
                     }
                     Command::ImportBrowserCsv => {
                         let Some(path) = crate::import::choose_csv()? else {
-                            return Ok(Value::Null);
+                            return Ok(Some(Value::Null));
                         };
                         if self
                             .deadline
@@ -359,7 +434,7 @@ impl Desktop {
                         }
                         let (drafts, malformed) = crate::import::read_csv(&path)?;
                         let (added, duplicates, invalid) = store.import_batch(session, drafts)?;
-                        self.deadline = Some(Instant::now() + IDLE);
+                        self.deadline = Some(Instant::now() + self.idle_duration());
                         Ok(
                             json!({ "added": added, "duplicates": duplicates, "skipped": invalid + malformed,
                             "entries": metadata(&session.entries, None) }),
@@ -403,8 +478,9 @@ impl Desktop {
                         self.last_copied = Some(text.clone());
                         let seq = self.copy_seq.fetch_add(1, Ordering::Relaxed) + 1;
                         let counter = Arc::clone(&self.copy_seq);
+                        let clear_delay = Duration::from_secs(self.settings.clipboard_seconds);
                         std::thread::spawn(move || {
-                            std::thread::sleep(Duration::from_secs(20));
+                            std::thread::sleep(clear_delay);
                             if counter.load(Ordering::Relaxed) != seq {
                                 return;
                             }
@@ -414,20 +490,21 @@ impl Desktop {
                     }
                     _ => Err("Ця дія недоступна."),
                 };
+                return result.map(Some);
             }
         }
         self.original = None;
-        self.deadline = Some(Instant::now() + IDLE);
-        Ok(metadata(
+        self.deadline = Some(Instant::now() + self.idle_duration());
+        Ok(Some(metadata(
             &self.session.as_ref().expect("just unlocked").entries,
             None,
-        ))
+        )))
     }
 }
 
 impl Controller for Desktop {
     fn handle(&mut self, command: Command) -> Outcome {
-        Outcome::open(self.call(command))
+        self.call(command)
     }
 
     fn deadline(&self) -> Option<Instant> {

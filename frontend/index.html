@@ -26,6 +26,7 @@
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
   </svg>
   <main id="app"><p class="startup" role="status">Відкриваємо Aegis…</p></main>
   <template id="unlock-template">
@@ -62,6 +63,7 @@
           <button data-view="vault" aria-current="page"><svg class="icon"><use href="#i-lock"/></svg>Сховище</button>
           <button data-view="favorites"><svg class="icon"><use href="#i-star"/></svg>Обране</button>
           <button data-view="generator"><svg class="icon"><use href="#i-refresh"/></svg>Генератор</button>
+          <button data-view="settings"><svg class="icon"><use href="#i-settings"/></svg>Налаштування</button>
         </nav>
         <button type="button" id="lock"><svg class="icon"><use href="#i-lock"/></svg>Заблокувати</button>
       </aside>
@@ -145,6 +147,52 @@
             <button id="use-generated" class="primary" type="button" disabled><svg class="icon"><use href="#i-copy"/></svg>Копіювати й використати</button>
             <button id="reset-generator" type="button"><svg class="icon"><use href="#i-refresh"/></svg>Скинути налаштування</button>
           </div>
+        </div>
+      </section>
+      <section class="details settings framed-pane" id="settings-pane" aria-labelledby="settings-title" hidden>
+        <div class="frame-ornament" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <div class="pane-content">
+          <h1 id="settings-title">Налаштування</h1>
+          <div class="settings-grid">
+            <section class="generator-card">
+              <h2>Безпека та поведінка</h2>
+              <label>Автоблокування бездіяльності
+                <select id="setting-idle">
+                  <option value="60">1 хвилина</option>
+                  <option value="180">3 хвилини</option>
+                  <option value="300">5 хвилин</option>
+                  <option value="900">15 хвилин</option>
+                  <option value="1800">30 хвилин</option>
+                </select>
+              </label>
+              <label>Очищення буфера обміну
+                <select id="setting-clipboard">
+                  <option value="10">10 секунд</option>
+                  <option value="20">20 секунд</option>
+                  <option value="30">30 секунд</option>
+                  <option value="60">60 секунд</option>
+                </select>
+              </label>
+              <p id="settings-feedback" class="feedback" role="status"></p>
+            </section>
+            <section class="generator-card">
+              <h2>Про застосунок</h2>
+              <dl class="info-list">
+                <div><dt>Версія</dt><dd id="setting-version">—</dd></div>
+                <div><dt>Режим</dt><dd id="setting-mode">—</dd></div>
+                <div><dt>Шифрування</dt><dd id="setting-crypto">—</dd></div>
+                <div><dt>Сховище</dt><dd id="setting-vault-path" class="muted">—</dd></div>
+              </dl>
+            </section>
+          </div>
+          <section class="generator-card">
+            <h2>Оновлення</h2>
+            <p id="update-status" class="muted" role="status">Перевір наявність нової версії на GitHub Releases.</p>
+            <div class="generator-tools">
+              <button id="check-update" type="button"><svg class="icon"><use href="#i-refresh"/></svg>Перевірити оновлення</button>
+              <button id="install-update" class="primary" type="button" hidden><svg class="icon"><use href="#i-import"/></svg>Оновити зараз</button>
+            </div>
+          </section>
         </div>
       </section>
       <dialog id="delete-dialog">
