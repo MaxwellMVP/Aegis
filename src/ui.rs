@@ -434,7 +434,7 @@ impl Desktop {
                         }
                         let (drafts, malformed) = crate::import::read_csv(&path)?;
                         let (added, duplicates, invalid) = store.import_batch(session, drafts)?;
-                        self.deadline = Some(Instant::now() + self.idle_duration());
+                        self.deadline = Some(Instant::now() + idle);
                         Ok(
                             json!({ "added": added, "duplicates": duplicates, "skipped": invalid + malformed,
                             "entries": metadata(&session.entries, None) }),
