@@ -4,6 +4,7 @@ use std::sync::{
 };
 use std::time::{Duration, Instant};
 
+use arboard::SetExtWindows;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tao::{
@@ -247,6 +248,7 @@ pub fn desktop(store: Result<Store, &'static str>) -> WindowResult {
             deadline: None,
             limiter: RateLimiter::default(),
             copy_seq: Arc::new(AtomicU64::new(0)),
+            last_copied: None,
         },
     )
 }
@@ -258,6 +260,7 @@ struct Desktop {
     deadline: Option<Instant>,
     limiter: RateLimiter,
     copy_seq: Arc<AtomicU64>,
+    last_copied: Option<Zeroizing<String>>,
 }
 
 impl Desktop {
@@ -393,8 +396,11 @@ impl Desktop {
                         let mut clipboard =
                             arboard::Clipboard::new().map_err(|_| "Буфер обміну недоступний.")?;
                         clipboard
-                            .set_text(text.as_str())
+                            .set()
+                            .exclude_from_history()
+                            .text(text.as_str())
                             .map_err(|_| "Не вдалося скопіювати значення.")?;
+                        self.last_copied = Some(text.clone());
                         let seq = self.copy_seq.fetch_add(1, Ordering::Relaxed) + 1;
                         let counter = Arc::clone(&self.copy_seq);
                         std::thread::spawn(move || {
@@ -402,13 +408,7 @@ impl Desktop {
                             if counter.load(Ordering::Relaxed) != seq {
                                 return;
                             }
-                            if let Ok(mut cb) = arboard::Clipboard::new() {
-                                if let Ok(current) = cb.get_text().map(Zeroizing::new) {
-                                    if current.as_str() == text.as_str() {
-                                        let _ = cb.clear();
-                                    }
-                                }
-                            }
+                            clear_clipboard_if_matches(text.as_str());
                         });
                         Ok(Value::Null)
                     }
@@ -438,7 +438,20 @@ impl Controller for Desktop {
         self.deadline = None;
         self.session = None;
         self.original = None;
+        if let Some(secret) = self.last_copied.take() {
+            clear_clipboard_if_matches(secret.as_str());
+        }
         false
+    }
+}
+
+fn clear_clipboard_if_matches(secret: &str) {
+    if let Ok(mut cb) = arboard::Clipboard::new() {
+        if let Ok(current) = cb.get_text().map(Zeroizing::new) {
+            if current.as_str() == secret {
+                let _ = cb.clear();
+            }
+        }
     }
 }
 

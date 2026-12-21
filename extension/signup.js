@@ -22,8 +22,12 @@
   }
 
   function writable(input) {
+    const style = getComputedStyle(input);
+    const rect = input.getBoundingClientRect();
     return !input.matches(":disabled, [readonly]") && input.getClientRects().length > 0
-      && !input.closest("[hidden], [inert]") && getComputedStyle(input).visibility === "visible";
+      && rect.width > 0 && rect.height > 0
+      && !input.closest("[hidden], [inert]")
+      && style.visibility === "visible" && Number(style.opacity) > 0;
   }
 
   function formSignal(form, pattern) {

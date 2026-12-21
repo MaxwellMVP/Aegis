@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Aegis",
-  "version": "0.4.3",
+  "version": "0.4.8",
   "description": "Заповнення форм і додавання паролів до локального сховища Aegis.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAmeeI3gHZAqfOd+jpg6HXW0k8UVl0cbasHM3lhHQucaeOoXw3RHD4UBgw+FnMs9OhNtlk8PPNIUAsdfPWiwoZpu5bcC34OtSafGS0IBBKNr3tsp8WWXu6232NwC9Ws1zs5QYJFC8Ft58QutvgOexuFHFwpYXRds4sDMrhi+A/9FZLhyHt9dLQo97DdsOhnFsuD1MZAeoB28aMihoPJux9z8ddiNaVTdQmXekOf2OZ26Mge4qoqgjOnJtsr4KuYppMvp7gH7tnMLxapaDhiaXJHPjmK6MyqN0cVq1DSjQ4j/3elQJNQAb1N0lB6hvPtq9nAKlEE1xEAINWLVomXHp2uQIDAQAB",
   "permissions": ["activeTab", "scripting", "nativeMessaging"],

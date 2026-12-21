@@ -204,7 +204,12 @@ impl Dialog {
         let selected = session
             .entries
             .iter()
-            .find(|entry| **entry == original)
+            .find(|entry| {
+                entry.id == original.id
+                    && entry.draft.origin == original.draft.origin
+                    && entry.draft.username == original.draft.username
+                    && entry.draft.password == original.draft.password
+            })
             .ok_or("Запис змінився. Відкрий Aegis у браузері ще раз.")?;
         if *username_only {
             if selected.draft.username.is_empty() {

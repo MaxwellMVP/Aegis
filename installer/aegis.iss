@@ -56,6 +56,10 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChang
 [UninstallRun]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\Connect-Browser.ps1"" -Disconnect"; Flags: runhidden waituntilterminated; RunOnceId: "DisconnectBrowser"
 
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}\aegis.exe.WebView2"
+Type: dirifempty; Name: "{app}"
+
 [Code]
 function FindBrowserExe(const ExeName: string): string;
 var

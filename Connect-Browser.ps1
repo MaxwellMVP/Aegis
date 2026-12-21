@@ -3,6 +3,7 @@ param([switch]$Disconnect)
 $ErrorActionPreference = 'Stop'
 $hostName = 'app.aegis.vault'
 $manifestPath = Join-Path $PSScriptRoot 'aegis-native-host.json'
+$legacyManifestPath = Join-Path $PSScriptRoot 'Browser-Native-Host.json'
 $registryPaths = @(
     "Software\Google\Chrome\NativeMessagingHosts\$hostName",
     "Software\Microsoft\Edge\NativeMessagingHosts\$hostName",
@@ -16,7 +17,7 @@ if ($Disconnect) {
         if ($key) {
             try { $registeredPath = $key.GetValue('') }
             finally { $key.Dispose() }
-            if ($registeredPath -ne $manifestPath) {
+            if ($registeredPath -ne $manifestPath -and $registeredPath -ne $legacyManifestPath) {
                 throw "This Aegis host ($registryPath) is registered from another folder."
             }
             $registry.DeleteSubKey($registryPath)

@@ -123,11 +123,11 @@ impl Draft {
         if self.title.is_empty() || self.password.is_empty() {
             return Err("Вкажи назву й пароль.");
         }
-        if self.title.len() > 512
-            || self.username.len() > 2048
-            || self.password.len() > 4096
-            || self.origin.len() > 2048
-            || self.notes.len() > 8192
+        if self.title.chars().count() > 512
+            || self.username.chars().count() > 2048
+            || self.password.chars().count() > 4096
+            || self.origin.chars().count() > 2048
+            || self.notes.chars().count() > 8192
         {
             return Err("Один із полів перевищує допустимий розмір.");
         }
