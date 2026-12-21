@@ -540,6 +540,8 @@ function showDesktop(initialEntries) {
   const clipboardSelect = element("setting-clipboard");
   const checkUpdateBtn = element("check-update");
   const installUpdateBtn = element("install-update");
+  const upgradeForm = element("upgrade-vault-form");
+  const upgradeMaster = element("upgrade-master");
 
   async function loadSettings() {
     feedback("", false, settingsStatus);
@@ -551,10 +553,24 @@ function showDesktop(initialEntries) {
       element("setting-mode").textContent = info.portable ? "Portable" : "Встановлена (Installed)";
       element("setting-crypto").textContent = `v${info.vault_version} · Argon2id + XChaCha20-Poly1305`;
       element("setting-vault-path").textContent = info.vault_path;
+      upgradeForm.hidden = info.vault_version >= 2;
+      upgradeMaster.value = "";
     } catch (error) {
       feedback(error.message, true, settingsStatus);
     }
   }
+
+  upgradeForm.addEventListener("submit", event => {
+    event.preventDefault();
+    run(async () => {
+      const password = upgradeMaster.value;
+      upgradeMaster.value = "";
+      const result = await send("upgrade_vault", { password });
+      element("setting-crypto").textContent = `v${result.vault_version} · Argon2id + XChaCha20-Poly1305`;
+      upgradeForm.hidden = true;
+      feedback("Сховище оновлено до v2 (128 MiB Argon2id).", false, settingsStatus);
+    }, settingsStatus);
+  });
 
   async function saveSettings() {
     await run(async () => {

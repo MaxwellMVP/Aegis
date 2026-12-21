@@ -351,6 +351,41 @@ impl Store {
         Ok(())
     }
 
+    pub fn upgrade_v2(&self, session: &mut Unlocked, password: &str) -> Result<()> {
+        if session.version >= CURRENT_VERSION {
+            return Err("Сховище вже використовує найновішу версію шифрування.");
+        }
+        if password.len() > 1024 || password.is_empty() {
+            return Err(CANNOT_UNLOCK);
+        }
+        let _guard = self.lock()?;
+        let bytes = self.read()?;
+        let version = bytes[MAGIC_PREFIX.len()];
+        if version >= CURRENT_VERSION {
+            return Err("Сховище вже використовує найновішу версію шифрування.");
+        }
+        let salt_start = MAGIC_PREFIX.len() + 1;
+        let mut old_salt = [0; 16];
+        old_salt.copy_from_slice(&bytes[salt_start..salt_start + 16]);
+        let verify_session = Unlocked {
+            version,
+            salt: old_salt,
+            key: derive_key(password, &old_salt, version)?,
+            entries: Vec::new(),
+        };
+        let entries = verify_session.decrypt(&bytes)?;
+        let new_salt = random_bytes()?;
+        let upgraded = Unlocked {
+            version: CURRENT_VERSION,
+            salt: new_salt,
+            key: derive_key(password, &new_salt, CURRENT_VERSION)?,
+            entries,
+        };
+        self.write(&upgraded, &upgraded.entries)?;
+        *session = upgraded;
+        Ok(())
+    }
+
     fn write(&self, session: &Unlocked, entries: &[Entry]) -> Result<()> {
         let nonce = random_bytes::<24>()?;
         let mut header = MAGIC_PREFIX.to_vec();
@@ -516,5 +551,45 @@ mod tests {
         store.save(&mut session, None, draft).unwrap();
         assert_eq!(session.entries.len(), 1);
         assert_eq!(session.entries[0].draft.origin, "");
+    }
+
+    #[test]
+    fn vault_upgrade_from_v1_to_v2_rekeys_and_preserves_entries() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store {
+            folder: folder.path().to_owned(),
+        };
+        let password = "fictional master password";
+        let salt = random_bytes().unwrap();
+        let mut session = Unlocked {
+            version: 1,
+            salt,
+            key: derive_key(password, &salt, 1).unwrap(),
+            entries: Vec::new(),
+        };
+        store.write(&session, &session.entries).unwrap();
+        store
+            .save(
+                &mut session,
+                None,
+                Draft {
+                    title: "Legacy".into(),
+                    username: "user".into(),
+                    password: "secret-password".into(),
+                    origin: "https://example.test".into(),
+                    notes: String::new(),
+                    favorite: true,
+                },
+            )
+            .unwrap();
+        assert_eq!(session.version, 1);
+        assert!(store.upgrade_v2(&mut session, "wrong password").is_err());
+        assert_eq!(session.version, 1);
+        store.upgrade_v2(&mut session, password).unwrap();
+        assert_eq!(session.version, 2);
+        let reopened = store.unlock(password).unwrap();
+        assert_eq!(reopened.version, 2);
+        assert_eq!(reopened.entries.len(), 1);
+        assert_eq!(reopened.entries[0].draft.title, "Legacy");
     }
 }

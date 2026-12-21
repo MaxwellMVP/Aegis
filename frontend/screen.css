@@ -225,6 +225,7 @@ details > summary { cursor: pointer; }
 .info-list > div { display: grid; gap: 2px; }
 .info-list dt { font-size: .84rem; color: var(--muted); }
 .info-list dd { margin: 0; overflow-wrap: anywhere; }
+.upgrade-box { display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 .generator-result { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; justify-content: space-between; background: var(--field); border: 1px solid #885034; border-radius: 11px; padding: 14px 16px; min-height: 75px; }
 .generator-result output { font: clamp(1.1rem, 3vw, 1.8rem) ui-monospace, "Cascadia Mono", monospace; overflow-wrap: anywhere; min-width: 0; flex: 1 1 185px; }
 .generator-tools, .generator-footer { display: flex; gap: 8px; flex-wrap: wrap; }

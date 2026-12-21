@@ -183,6 +183,10 @@
                 <div><dt>Шифрування</dt><dd id="setting-crypto">—</dd></div>
                 <div><dt>Сховище</dt><dd id="setting-vault-path" class="muted">—</dd></div>
               </dl>
+              <form id="upgrade-vault-form" class="upgrade-box" hidden autocomplete="off">
+                <input id="upgrade-master" type="password" placeholder="Майстер-пароль для переходу на v2" required maxlength="1024" autocomplete="off">
+                <button type="submit" id="upgrade-vault-btn">Оновити сховище до v2</button>
+              </form>
             </section>
           </div>
           <section class="generator-card">
