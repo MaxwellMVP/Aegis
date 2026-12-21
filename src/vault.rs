@@ -131,7 +131,11 @@ impl Draft {
         {
             return Err("Один із полів перевищує допустимий розмір.");
         }
-        self.origin = site_origin(&self.origin)?;
+        if self.origin.trim().is_empty() {
+            self.origin.clear();
+        } else {
+            self.origin = site_origin(&self.origin)?;
+        }
         Ok(())
     }
 }
@@ -481,5 +485,25 @@ mod tests {
         assert!(limiter.check().is_err());
         limiter.reset();
         assert!(limiter.check().is_ok());
+    }
+
+    #[test]
+    fn entry_without_origin_is_allowed_for_local_apps() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store {
+            folder: folder.path().to_owned(),
+        };
+        let mut session = store.create("fictional master password").unwrap();
+        let draft = Draft {
+            title: "Steam".into(),
+            username: "player".into(),
+            password: "fictional app password".into(),
+            origin: "   ".into(),
+            notes: String::new(),
+            favorite: false,
+        };
+        store.save(&mut session, None, draft).unwrap();
+        assert_eq!(session.entries.len(), 1);
+        assert_eq!(session.entries[0].draft.origin, "");
     }
 }

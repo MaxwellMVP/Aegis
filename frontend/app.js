@@ -463,7 +463,7 @@ function showDesktop(initialEntries) {
   });
   siteLink.addEventListener("click", event => {
     event.preventDefault();
-    if (!editing && selected) run(() => send("open_site"));
+    if (!editing && selected && baseline?.origin) run(() => send("open_site"));
   });
   async function copy(text, target) {
     await send("copy", { text });
