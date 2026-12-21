@@ -271,10 +271,16 @@ function showDesktop(initialEntries) {
   }
 
   function renderList() {
-    const query = search.value.toLowerCase();
-    const filtered = entries.filter(entry =>
-      (view !== "favorites" || entry.favorite)
-      && [entry.title, entry.username, entry.origin].some(value => value.toLowerCase().includes(query)));
+    const query = search.value.trim().toLowerCase();
+    const filtered = entries.filter(entry => {
+      if (view === "favorites" && !entry.favorite) return false;
+      if (!query) return true;
+      const origin = query.includes("://")
+        ? entry.origin
+        : entry.origin.replace(/^https?:\/\//i, "");
+      return [entry.title, entry.username, origin].some(value =>
+        value.toLowerCase().includes(query));
+    });
     count.textContent = filtered.length.toLocaleString("uk");
     count.setAttribute("aria-label", `Кількість записів: ${filtered.length}`);
     const top = list.scrollTop;
