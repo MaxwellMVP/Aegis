@@ -1,58 +1,101 @@
+<div align="center">
+
+<img src="frontend/brand.png" alt="Aegis" width="110" />
+
 # Aegis
 
-Локальний менеджер паролів для Windows x64 і розширення для браузерів на базі Chromium (Chrome, Brave, Edge, Vivaldi, Opera, Chromium). Інтерфейс українською. Застосунок використовує Microsoft Edge WebView2 Runtime для відображення вбудованого інтерфейсу.
+**Your passwords, local and encrypted.**<br>
+A lightweight Windows password manager & Chromium browser extension built in Rust — native, fast, and zero cloud.
 
-## Інтерфейс
+[![Release](https://img.shields.io/github/v/release/MaxwellMVP/Aegis?style=for-the-badge&color=eba269&labelColor=201510)](https://github.com/MaxwellMVP/Aegis/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/MaxwellMVP/Aegis/total?style=for-the-badge&color=5a8dee&labelColor=201510)](https://github.com/MaxwellMVP/Aegis/releases)
+[![Build](https://img.shields.io/github/actions/workflow/status/MaxwellMVP/Aegis/build.yml?branch=main&style=for-the-badge&labelColor=201510)](https://github.com/MaxwellMVP/Aegis/actions/workflows/build.yml)
 
-![Головне вікно сховища Aegis](docs/preview-vault.png)
+![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0078D6?style=flat-square&labelColor=201510)
+![Made with Rust](https://img.shields.io/badge/made%20with-Rust-dea584?style=flat-square&logo=rust&logoColor=white&labelColor=201510)
+![Crypto](https://img.shields.io/badge/crypto-Argon2id%20%2B%20XChaCha20-eba269?style=flat-square&labelColor=201510)
+![Browsers](https://img.shields.io/badge/browsers-Chrome%20%C2%B7%20Edge%20%C2%B7%20Brave%20%C2%B7%20Vivaldi%20%C2%B7%20Opera-4c8bf5?style=flat-square&labelColor=201510)
+[![Stars](https://img.shields.io/github/stars/MaxwellMVP/Aegis?style=flat-square&color=f4bc7d&labelColor=201510)](https://github.com/MaxwellMVP/Aegis/stargazers)
+
+[Download](https://github.com/MaxwellMVP/Aegis/releases/latest) · [Install](#installation) · [Features](#features) · [Security](#security) · [Build](#building-from-source)
+
+**English** · [Українська](README.uk.md)
+
+<br>
+
+<img src="docs/preview-vault.png" alt="Aegis Vault Preview" width="880" />
+
+</div>
+
+---
+
+## Overview
+
+Aegis is a local-first password manager for Windows x64 with a Ukrainian-language UI and a companion extension for all Chromium-based browsers (**Chrome, Brave, Edge, Vivaldi, Opera, Chromium**). Built with **Rust** and **Microsoft Edge WebView2**, it keeps your credentials in a single encrypted vault with zero cloud dependencies or telemetry.
 
 <details>
-<summary>Інші скріншоти (екран розблокування, генератор паролів, розширення для браузера)</summary>
+<summary>More screenshots (Unlock screen, Password Generator, Browser Extension)</summary>
 
-| Екран розблокування | Генератор паролів | Розширення для браузера |
+<br>
+
+| Unlock Screen | Password Generator | Browser Extension |
 |---|---|---|
-| ![Екран розблокування](docs/preview-unlock.png) | ![Генератор паролів](docs/preview-generator.png) | ![Розширення для браузера](docs/preview-extension.png) |
+| ![Unlock](docs/preview-unlock.png) | ![Generator](docs/preview-generator.png) | ![Extension](docs/preview-extension.png) |
 
 </details>
 
-## Варіанти постачання
+---
 
-- **Installer (`Aegis-*-Windows-x64-Setup.exe`)** — встановлює програму в `%LOCALAPPDATA%\Programs\Aegis`, створює ярлики, автоматично реєструє Native Messaging для браузерів Chromium та зберігає сховище у `%LOCALAPPDATA%\Aegis\vault.aegis`.
-- **Portable (`Aegis-*-Windows-x64-Portable.zip`)** — містить файл-маркер `.portable` поруч з `aegis.exe`, завдяки чому сховище зберігається локально в папці `data\vault.aegis` поряд із програмою. Підходить для запуску з флешки або окремої папки.
+## Installation
 
-## Запуск
+Download the latest release from [**GitHub Releases**](https://github.com/MaxwellMVP/Aegis/releases/latest):
 
-1. Відкрий `D:\Aegis\aegis.exe` і створи сховище з майстер-паролем від 12 символів.
-2. Запусти `D:\Aegis\Connect-Browser.cmd`. Файл реєструє Aegis для поточного користувача Windows у всіх браузерах на базі Chromium (Chrome, Edge, Brave, Vivaldi, Opera, Chromium).
-3. Відкрий сторінку розширень у браузері (`chrome://extensions`, `brave://extensions` або `edge://extensions`), увімкни режим розробника, натисни **Load unpacked** і вибери `D:\Aegis\extension`.
-4. За потреби закріпи Aegis на панелі браузера через меню розширень.
+### Option 1: Installer (Recommended)
+Run **`Aegis-*-Windows-x64-Setup.exe`**:
+- Installs to `%LOCALAPPDATA%\Programs\Aegis` (no admin rights required).
+- Stores your vault in `%LOCALAPPDATA%\Aegis\vault.aegis` (preserved across upgrades and uninstalls).
+- Automatically runs `Connect-Browser` and opens your browser's extensions page with the `extension/` folder ready to load via **Load unpacked** (or drag & drop).
 
-Після оновлення натисни **Reload** на картці Aegis на сторінці розширень і онови відкриту сторінку.
+### Option 2: Portable
+Extract **`Aegis-*-Windows-x64-Portable.zip`** to any folder or USB drive:
+- Includes a `.portable` marker file next to `aegis.exe`, storing the vault locally in `.\data\vault.aegis`.
+- To connect browser integration, run `Connect-Browser.cmd` and load `extension/` in `chrome://extensions` (or `brave://extensions`, `edge://extensions`).
 
-## Збереження та заповнення
+---
 
-- **На ПК** натисни **Новий запис** і додай назву, пароль та адресу HTTPS. Існуючий запис відкривається в режимі перегляду. Натисни **Редагувати**, щоб змінити поля. Зірка додає та прибирає збережений запис з обраного одразу. Порожні нотатки згорнуті.
-- **Генератор** має повзунок довжини, чотири набори символів і фільтри читабельності. **Копіювати й використати** копіює пароль і відкриває новий запис із заповненим полем пароля. Додай назву, логін та адресу сайту і збережи запис.
-- **У браузері** відкрий сайт, натисни **Aegis → Додати пароль** та введи дані. Адресу заповнює розширення. У вікні Aegis можна змінити запропоновану назву, розблокувати сховище й підтвердити збереження.
-- **Для автозаповнення** натисни в полі **Login/Email** або в порожньому полі **Password** й обери **Заповнити з Aegis**. Після розблокування обери запис для цієї адреси. Якщо поля на одній сторінці, Aegis вставить логін і пароль. При двоетапному вході Aegis заповнить логін на першому кроці, а на другому запропонує заповнити пароль. Для звичайної форми також працює **Aegis → Заповнити форму** на панелі браузера.
-- **При реєстрації** введи логін або email і перейди до поля нового пароля. Натисни **Згенерувати й зберегти в Aegis** та підтвердь збереження у вікні застосунку. Після збереження Aegis вставить пароль у форму та поле підтвердження, якщо воно є. Зареєструватися на сайті можна після цього.
+## Features
 
-Для пропозиції генерації розширенню потрібен доступ до HTTPS-сайтів. У налаштуваннях браузера можна обмежити доступ окремими сайтами. Для локального тесту запусти `test-form\Start-TestForm.ps1` і відкрий `http://127.0.0.1:8765/register`.
+- **Vault Management:** Instant search, one-click favorites, view/edit modes, collapsible notes, clickable site origins, and automatic reload on external changes.
+- **Password Generator:** Configurable length (`12–64`), character sets, ambiguous/similar character filters, and a one-click **Copy & Use** workflow.
+- **Chromium Browser Integration:** Native Messaging (`app.aegis.vault`) works across Chrome, Edge, Brave, Vivaldi, Opera, and Chromium — supporting one-step & two-step login autofill and registration password generation.
+- **Local CSV Import:** Import exported browser passwords (CSV) with automatic duplicate detection (`origin + username + password`).
+- **Auto-Lock:** Locks automatically after 5 minutes of inactivity or manual lock.
 
-Перша версія підтримує однозначні форми входу в основному документі сторінки. Записи прив’язані до протоколу, хоста й порту. Наприклад, `https://example.com` і `https://login.example.com` потребують окремих записів. Локальні сайти для тестування можуть використовувати HTTP.
+---
 
-### Імпорт із браузера
+## Security
 
-У розблокованому Aegis натисни **Сховище → Імпорт CSV** та вибери CSV з експортованими паролями. Aegis додасть записи до поточного сховища і покаже кількість доданих, повторних і пропущених рядків. Повтор визначається за сайтом, логіном і паролем. Збережені записи з іншими паролями залишаться окремими. CSV обробляється локально.
+- **Cryptography:** `Argon2id` key derivation (`128 MiB`, `t=3`, `p=2` for v2 vaults; backward-compatible with v1) + `XChaCha20-Poly1305` authenticated encryption with header AAD.
+- **Memory & Clipboard:** Keys and secrets use `zeroize`. Copied passwords are excluded from Windows clipboard history (`Win+V` / cloud sync) and automatically cleared after **20 seconds** or upon locking/closing.
+- **Brute-Force Protection:** Exponential backoff rate-limiting on failed unlock attempts before key derivation runs.
+- **Atomic Writes & Backups:** Vault updates write to a temporary file, `sync_all()`, back up the previous vault to `vault.aegis.bak`, and atomically persist.
+- **Strict WebView2 Isolation:** Custom `aegis://localhost/` protocol, strict CSP (`default-src 'none'`), incognito WebView2 mode, and `deny_unknown_fields` on all IPC commands.
 
-## Сховище
+---
 
-Aegis використовує Argon2id для виведення ключа та XChaCha20-Poly1305 для шифрування. Інтеграція з браузером працює через локальний Native Messaging. Майстер-пароль вводиться у вікні Aegis. Скопійовані дані потрапляють у системний буфер обміну Windows і автоматично очищуються через 20 секунд.
+## Building from Source
 
-Для резервної копії закрий Aegis і скопіюй `vault.aegis`. Для відновлення поклади копію на місце файлу сховища, поки всі вікна Aegis закриті. Для відкриття копії потрібен початковий майстер-пароль.
+Requires **Windows x64**, **Rust**, and **MSVC / Windows SDK** (for `embed-resource`).
 
-## Збірка
+```powershell
+cargo test --locked
+cargo build --locked --release
+```
 
-Інтерфейс застосунку розміщено в `frontend/` (HTML, CSS і JavaScript). Rust вбудовує ці файли в `aegis.exe`. Логіка сховища та локального обміну з браузером розміщена в `src/`, розширення для браузерів — у `extension/`.
+To package both release artifacts locally:
 
-На Windows x64 зі встановленим Rust, лінкером і компілятором Windows-ресурсів запусти `cargo test --locked`, потім `cargo build --locked --release`. Скопіюй `target\release\aegis.exe` поряд із `Connect-Browser.cmd`. Для збірки GNU поклади поруч x64-файл `WebView2Loader.dll` із пакета `webview2-com-sys`.
+```powershell
+.\scripts\package-portable.ps1
+# And with Inno Setup 6 installed:
+iscc .\installer\aegis.iss
+```
