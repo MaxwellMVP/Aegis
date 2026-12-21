@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="uk">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Тест реєстрації Aegis</title>
+<link rel="icon" href="/brand.png" type="image/png">
+<style>
+  :root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; background: #0f1622; color: #e5eef5; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; }
+  main { width: min(25rem, calc(100% - 4rem)); padding: 1.5rem; background: #182432; border: 1px solid #314458; border-radius: 1rem; }
+  h1 { display: flex; align-items: center; gap: .55rem; font-size: 1.4rem; margin: 0 0 .5rem; }
+  h1 img { width: 36px; height: 36px; }
+  p { color: #adbecc; }
+  form, label { display: grid; gap: .4rem; }
+  form { gap: .75rem; }
+  input, button { font: inherit; padding: .55rem .7rem; border-radius: .45rem; border: 1px solid #435973; }
+  input { background: #0f1622; color: inherit; }
+  button { background: #54d2a7; color: #10262a; font-weight: 600; cursor: pointer; }
+  a { color: #7ae3bf; }
+  :focus-visible { outline: 2px solid #7ae3bf; outline-offset: 2px; }
+  #result:empty { display: none; }
+</style>
+<main>
+  <h1><img src="/brand.png" alt="">Тест реєстрації Aegis</h1>
+  <p>Введи вигаданий email і натисни в полі нового пароля. Після підтвердження в Aegis пароль має з’явитися в обох полях.</p>
+  <form action="/register" method="post">
+    <label>Email <input type="email" name="email" autocomplete="username" required></label>
+    <label>Новий пароль <input type="password" name="password" autocomplete="new-password" minlength="12" required></label>
+    <label>Повтори пароль <input type="password" name="confirm_password" autocomplete="new-password" minlength="12" required></label>
+    <button type="submit">Перевірити заповнення</button>
+  </form>
+  <p id="result" role="status"></p>
+  <p><a href="/">Тест входу</a></p>
+</main>
+<script>
+  const form = document.querySelector("form");
+  const result = document.querySelector("#result");
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    result.textContent = form.elements.password.value === form.elements.confirm_password.value
+      ? "Паролі збігаються. Тепер перевір новий запис у застосунку Aegis."
+      : "Паролі в полях різняться.";
+  });
+</script>

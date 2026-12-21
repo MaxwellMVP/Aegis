@@ -1,0 +1,9 @@
+/target/
+/dist/
+/aegis.exe
+/Aegis.exe
+/WebView2Loader.dll
+/aegis.exe.WebView2/
+/Aegis.exe.WebView2/
+/aegis-native-host.json
+*.zip

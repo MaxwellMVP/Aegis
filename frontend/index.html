@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Aegis</title>
+  <link rel="icon" href="/brand.png" type="image/png">
+  <link rel="stylesheet" href="/screen.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8m0-5v5h-5m5 4a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16m5 0H3v5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-import" viewBox="0 0 24 24"><path d="M12 3v11m-4-4 4 4 4-4M5 15v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="m15 5 4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11z"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M13 5h6v6m0-6-8 8m7 0v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.5"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="m3 3 18 18M10 6c.6-.1 1.3-.2 2-.2 6.4 0 10 6.2 10 6.2a16 16 0 0 1-2.5 2.8M5.5 8.2A15 15 0 0 0 2 12s3.6 6 10 6c1.4 0 2.7-.3 3.8-.7"/></symbol>
+    <symbol id="i-notes" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  </svg>
+  <main id="app"><p class="startup" role="status">Відкриваємо Aegis…</p></main>
+  <template id="unlock-template">
+    <div class="lock-screen">
+      <div class="lock-backdrop" aria-hidden="true"><div class="brand"><img src="/brand.png" alt="">Aegis</div><div></div><div></div></div>
+      <section class="standalone unlock-card" aria-labelledby="lock-title">
+      <header class="unlock-header">
+        <img src="/brand.png" alt="">
+        <h1 id="lock-title">Aegis</h1>
+        <p id="lock-subtitle" class="muted"></p>
+      </header>
+      <form id="unlock">
+        <label for="master">Майстер-пароль</label>
+        <div class="secret-field">
+          <input id="master" type="password" required maxlength="1024" autocomplete="off" placeholder="Введи майстер-пароль">
+          <button class="icon-button" id="reveal-master" type="button" aria-label="Показати майстер-пароль" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg></button>
+        </div>
+        <label id="repeat-row" hidden>Повтори майстер-пароль<input id="repeat" type="password" maxlength="1024" autocomplete="off"></label>
+        <button class="primary" id="unlock-button" type="submit"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg><span></span></button>
+        <p id="feedback" class="feedback" role="status"></p>
+      </form>
+      <details class="recovery" id="recovery">
+        <summary>Забув майстер-пароль?</summary>
+        <p>Відкрити сховище або його резервну копію можна тільки з майстер-паролем, який діяв під час її створення.</p>
+      </details>
+    </section>
+    </div>
+  </template>
+  <template id="desktop-template">
+    <div class="workspace">
+      <aside class="sidebar">
+        <div class="brand"><img src="/brand.png" alt="">Aegis</div>
+        <nav aria-label="Розділи">
+          <button data-view="vault" aria-current="page"><svg class="icon"><use href="#i-lock"/></svg>Сховище</button>
+          <button data-view="favorites"><svg class="icon"><use href="#i-star"/></svg>Обране</button>
+          <button data-view="generator"><svg class="icon"><use href="#i-refresh"/></svg>Генератор</button>
+        </nav>
+        <button type="button" id="lock"><svg class="icon"><use href="#i-lock"/></svg>Заблокувати</button>
+      </aside>
+      <section class="list-pane" id="list-pane" aria-labelledby="list-title">
+        <header class="list-heading"><h1 id="list-title">Записи</h1><output id="record-count"></output></header>
+        <label class="search"><svg class="icon"><use href="#i-search"/></svg><input id="search" aria-label="Пошук за назвою, логіном або сайтом" type="search" placeholder="Пошук записів" maxlength="256"></label>
+        <div class="list-controls">
+          <button class="primary" id="new" type="button"><svg class="icon"><use href="#i-plus"/></svg>Новий запис</button>
+          <button id="import-browser" type="button" title="Імпортувати CSV із браузера"><svg class="icon" aria-hidden="true"><use href="#i-import"/></svg>Імпорт CSV</button>
+        </div>
+        <p id="import-feedback" class="feedback" role="status"></p>
+        <div id="entries" class="entries"></div>
+      </section>
+      <section class="details framed-pane" id="details" aria-labelledby="detail-title">
+        <div class="frame-ornament" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <div class="pane-content">
+          <header class="detail-header">
+            <h2 id="detail-title">Дані запису</h2>
+            <div class="detail-tools">
+              <label class="star-control" id="star-control" hidden title="Обране">
+                <input id="favorite" type="checkbox" aria-label="В обраному">
+                <svg class="icon" aria-hidden="true"><use href="#i-star"/></svg>
+              </label>
+              <button type="button" id="edit" hidden><svg class="icon"><use href="#i-edit"/></svg>Редагувати</button>
+            </div>
+          </header>
+          <p id="empty">Обери запис або створи новий.</p>
+          <form id="editor" hidden autocomplete="off">
+            <label>Назва<input id="name" required maxlength="512"><span class="record-value" data-value="name"></span></label>
+            <label for="username">Логін</label>
+            <div class="row"><input id="username" maxlength="2048"><span class="record-value" data-value="username"></span><button type="button" data-copy="username" aria-label="Копіювати логін" title="Копіювати логін" class="icon-button"><svg class="icon"><use href="#i-copy"/></svg></button></div>
+            <label for="password">Пароль</label>
+            <div class="row"><input id="password" type="password" required maxlength="4096" autocomplete="off"><span class="record-value" data-value="password"></span><button type="button" data-copy="password" aria-label="Копіювати пароль" title="Копіювати пароль" class="icon-button"><svg class="icon"><use href="#i-copy"/></svg></button><button type="button" id="reveal" class="icon-button" aria-label="Показати пароль" title="Показати пароль" aria-pressed="false"><svg class="icon"><use href="#i-eye"/></svg></button></div>
+            <button type="button" class="tertiary" id="generate-entry" hidden><svg class="icon"><use href="#i-refresh"/></svg>Згенерувати пароль</button>
+            <label for="origin">Адреса сайту</label>
+            <input id="origin" type="url" placeholder="https://example.com" required maxlength="2048">
+            <a id="site-link" class="record-value record-link" data-value="origin" title="Відкрити сайт у браузері"><span></span><svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>
+            <details id="notes-panel"><summary><svg class="icon"><use href="#i-notes"/></svg>Нотатки<svg class="icon toggle-chevron"><use href="#i-chevron"/></svg></summary><textarea id="notes" aria-label="Нотатки" rows="3" maxlength="8192"></textarea><p class="record-value" data-value="notes"></p></details>
+            <div class="actions editor-actions"><button type="submit" id="save" class="primary" hidden><svg class="icon"><use href="#i-check"/></svg>Зберегти</button><button type="button" id="cancel-edit" hidden><svg class="icon"><use href="#i-close"/></svg>Скасувати</button><button type="button" id="delete" class="danger" hidden><svg class="icon"><use href="#i-trash"/></svg>Видалити</button></div>
+          </form>
+          <p id="feedback" class="feedback" role="status"></p>
+        </div>
+      </section>
+      <section class="details generator framed-pane" id="generator-pane" aria-labelledby="generator-title" hidden>
+        <div class="frame-ornament" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <div class="pane-content">
+          <h1 id="generator-title">Генератор паролів</h1>
+          <div class="generator-result">
+            <output id="generated" aria-label="Згенерований пароль"></output>
+            <div class="generator-tools">
+              <button id="copy-generated" type="button" disabled><svg class="icon"><use href="#i-copy"/></svg>Копіювати</button>
+              <button id="generate" type="button"><svg class="icon"><use href="#i-refresh"/></svg>Згенерувати ще раз</button>
+            </div>
+          </div>
+          <div class="generator-grid">
+            <div>
+              <section class="generator-card">
+                <h2>Довжина</h2>
+                <div class="range"><input id="length" aria-label="Довжина пароля" type="range" value="20" min="12" max="64"><output id="length-value" for="length">20</output></div>
+              </section>
+              <section class="generator-card">
+                <h2>Набори символів</h2>
+                <label class="switch">Великі літери (A–Z)<input data-option="uppercase" type="checkbox" checked></label>
+                <label class="switch">Малі літери (a–z)<input data-option="lowercase" type="checkbox" checked></label>
+                <label class="switch">Цифри (0–9)<input data-option="numbers" type="checkbox" checked></label>
+                <label class="switch">Спеціальні символи<input data-option="symbols" type="checkbox" checked></label>
+              </section>
+            </div>
+            <div>
+              <section class="generator-card">
+                <h2>Додаткові параметри</h2>
+                <label class="switch">Уникати неоднозначних (I, l, 1, O, 0)<input data-option="avoid_ambiguous" type="checkbox" checked></label>
+                <label class="switch">Дозволяти схожі (S/5, Z/2, B/8)<input data-option="include_similar" type="checkbox"></label>
+                <label class="switch">Легко читати<input data-option="easy_read" type="checkbox"></label>
+              </section>
+              <section class="generator-card"><h2>Приклад</h2><output id="generator-example" aria-label="Окремий приклад пароля">—</output></section>
+            </div>
+          </div>
+          <p id="generator-feedback" class="feedback" role="status"></p>
+          <div class="generator-footer">
+            <button id="use-generated" class="primary" type="button" disabled><svg class="icon"><use href="#i-copy"/></svg>Копіювати й використати</button>
+            <button id="reset-generator" type="button"><svg class="icon"><use href="#i-refresh"/></svg>Скинути налаштування</button>
+          </div>
+        </div>
+      </section>
+      <dialog id="delete-dialog">
+        <h2>Видалити запис?</h2>
+        <div class="actions"><button type="button" id="keep">Скасувати</button><button type="button" id="confirm-delete" class="danger">Видалити</button></div>
+      </dialog>
+    </div>
+  </template>
+  <template id="browser-template">
+    <section class="standalone browser">
+      <div class="brand"><img src="/brand.png" alt="">Aegis</div>
+      <h1></h1>
+      <p id="site" class="site"></p>
+      <div id="add-info" hidden>
+        <label>Назва запису<input id="entry-title" required maxlength="128"></label>
+        <p id="entry-user" class="muted"></p>
+      </div>
+      <form id="unlock">
+        <label>Майстер-пароль<input id="master" type="password" maxlength="1024" autocomplete="off" required></label>
+        <button type="submit" class="primary">Розблокувати</button>
+      </form>
+      <button id="confirm-add" class="primary" type="button" hidden>Зберегти в Aegis</button>
+      <div id="choices" class="entries" hidden></div>
+      <p id="feedback" class="feedback" role="status"></p>
+      <button id="cancel" type="button">Скасувати</button>
+    </section>
+  </template>
+</body>
+</html>

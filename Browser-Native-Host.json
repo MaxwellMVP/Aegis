@@ -1,0 +1,7 @@
+{
+  "name": "app.aegis.vault",
+  "description": "Aegis local password vault",
+  "path": "aegis.exe",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://kchkjbbgodbnlmgfjjcbbjeofnihgkhj/"]
+}

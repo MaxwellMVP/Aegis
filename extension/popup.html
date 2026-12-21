@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Aegis</title>
+  <link rel="icon" href="icons/32.png" type="image/png">
+  <link rel="stylesheet" href="popup.css">
+  <script type="module" src="popup.js"></script>
+</head>
+<body>
+  <header><img class="mark" src="icons/48.png" alt=""><h1>Aegis</h1></header>
+  <p id="site"></p>
+  <main id="actions" hidden>
+    <button type="button" id="fill" class="primary">Заповнити форму</button>
+    <button type="button" id="add" aria-expanded="false" aria-controls="new-entry">Додати пароль</button>
+    <form id="new-entry" hidden autocomplete="off">
+      <label>Назва<input id="title" required maxlength="128" autocomplete="off"></label>
+      <label>Логін<input id="username" maxlength="512" autocomplete="off"></label>
+      <label>Пароль<input id="password" type="password" required maxlength="1024" autocomplete="new-password"></label>
+      <button class="primary">Зберегти в Aegis</button>
+    </form>
+  </main>
+  <p id="status" role="status"></p>
+</body>
+</html>
