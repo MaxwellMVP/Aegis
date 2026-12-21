@@ -172,36 +172,49 @@ fn download_and_verify(
     asset_path: &Path,
     asset_name: &str,
 ) -> Result<(), &'static str> {
-    let script = "$ErrorActionPreference = 'Stop'; \
-         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; \
-         Invoke-WebRequest -UseBasicParsing -Uri $args[3] -OutFile $args[0] -TimeoutSec 20; \
-         Invoke-WebRequest -UseBasicParsing -Uri $args[4] -OutFile $args[1] -TimeoutSec 120; \
-         $expected = (Get-Content -LiteralPath $args[0] | Where-Object { $_ -match ('\\s+' + [Regex]::Escape($args[2]) + '$') } | Select-Object -First 1); \
-         if (-not $expected) { throw 'missing checksum' }; \
-         $expectedHash = ($expected -split '\\s+')[0].ToLowerInvariant(); \
-         $actualHash = (Get-FileHash -LiteralPath $args[1] -Algorithm SHA256).Hash.ToLowerInvariant(); \
-         if ($actualHash -ne $expectedHash) { throw 'checksum mismatch' }";
+    let temp_dir = asset_path
+        .parent()
+        .ok_or("Не вдалося визначити тимчасову папку.")?;
+    let script_path = temp_dir.join("download.ps1");
+    let script = r#"param([string]$SumsUrl, [string]$SumsPath, [string]$AssetUrl, [string]$AssetPath, [string]$AssetName)
+$ErrorActionPreference = 'Stop'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+Invoke-WebRequest -UseBasicParsing -Uri $SumsUrl -OutFile $SumsPath -TimeoutSec 20
+Invoke-WebRequest -UseBasicParsing -Uri $AssetUrl -OutFile $AssetPath -TimeoutSec 120
+$expected = Get-Content -LiteralPath $SumsPath | Where-Object { $_ -match ('\s+' + [Regex]::Escape($AssetName) + '$') } | Select-Object -First 1
+if (-not $expected) { throw 'missing checksum' }
+$expectedHash = ($expected -split '\s+')[0].ToLowerInvariant()
+$actualHash = (Get-FileHash -LiteralPath $AssetPath -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($actualHash -ne $expectedHash) { throw 'checksum mismatch' }
+"#;
+    if fs::write(&script_path, script).is_err() {
+        let _ = fs::remove_dir_all(temp_dir);
+        return Err("Не вдалося підготувати скрипт завантаження.");
+    }
+    let script_str = script_path.to_string_lossy();
     let sums = sums_path.to_string_lossy();
     let asset = asset_path.to_string_lossy();
     let status = Command::new("powershell.exe")
         .args([
             "-NoProfile",
             "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
             "-WindowStyle",
             "Hidden",
-            "-Command",
-            script,
+            "-File",
+            script_str.as_ref(),
+            sha256_url,
             sums.as_ref(),
+            asset_url,
             asset.as_ref(),
             asset_name,
-            sha256_url,
-            asset_url,
         ])
         .creation_flags(CREATE_NO_WINDOW)
         .status()
         .map_err(|_| "Не вдалося завантажити оновлення.")?;
     if !status.success() {
-        let _ = fs::remove_dir_all(asset_path.parent().unwrap_or(asset_path));
+        let _ = fs::remove_dir_all(temp_dir);
         return Err("Не вдалося завантажити або перевірити SHA-256 оновлення.");
     }
     Ok(())
