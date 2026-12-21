@@ -97,6 +97,9 @@ pub enum Command {
     },
     CheckUpdate,
     InstallUpdate,
+    UpgradeVault {
+        password: String,
+    },
     ConfirmAdd {
         title: String,
     },
@@ -375,6 +378,11 @@ impl Desktop {
                         updater::install_update(Store::is_portable(), info)?;
                         self.expire();
                         return Ok(None);
+                    }
+                    Command::UpgradeVault { password } => {
+                        let password = Zeroizing::new(password);
+                        store.upgrade_v2(session, &password)?;
+                        Ok(json!({ "vault_version": session.version }))
                     }
                     Command::List => {
                         store.refresh(session)?;
