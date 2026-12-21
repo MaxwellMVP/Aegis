@@ -1,5 +1,5 @@
 param(
-    [string]$Version = "0.4.8",
+    [string]$Version = "0.5.0",
     [string]$BinaryPath = (Join-Path $PSScriptRoot "..\target\release\aegis.exe"),
     [string]$OutputDir = (Join-Path $PSScriptRoot "..\dist")
 )
