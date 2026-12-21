@@ -325,6 +325,9 @@ impl Desktop {
                             .original
                             .as_ref()
                             .ok_or("Спочатку обери збережений запис.")?;
+                        if entry.draft.origin.is_empty() {
+                            return Err("Для цього запису не вказано адресу сайту.");
+                        }
                         let origin = crate::vault::site_origin(&entry.draft.origin)?;
                         let url = origin.encode_utf16().chain([0]).collect::<Vec<_>>();
                         let verb = "open".encode_utf16().chain([0]).collect::<Vec<_>>();
