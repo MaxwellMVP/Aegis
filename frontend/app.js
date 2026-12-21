@@ -9,7 +9,7 @@ let stopWorkspace = () => {};
 function send(action, data = {}) {
   return new Promise((resolve, reject) => {
     const id = ++requestId;
-    const timer = action === "import_browser_csv" ? null : setTimeout(() => {
+    const timer = ["import_browser_csv", "install_update"].includes(action) ? null : setTimeout(() => {
       pending.delete(id);
       reject(new Error("Aegis не відповідає. Спробуй ще раз."));
     }, 30000);
@@ -209,6 +209,8 @@ function showDesktop(initialEntries) {
   const favorite = element("favorite");
   const status = element("feedback");
   const generatorStatus = element("generator-feedback");
+  const settingsStatus = element("settings-feedback");
+  const updateStatus = element("update-status");
   const importStatus = element("import-feedback");
   const deleteDialog = element("delete-dialog");
   const nav = [...app.querySelectorAll("nav button")];
@@ -378,14 +380,17 @@ function showDesktop(initialEntries) {
       else node.removeAttribute("aria-current");
     }
     const generator = view === "generator";
+    const settings = view === "settings";
     element("generator-pane").hidden = !generator;
-    element("list-pane").hidden = generator;
-    element("details").hidden = generator;
+    element("settings-pane").hidden = !settings;
+    element("list-pane").hidden = generator || settings;
+    element("details").hidden = generator || settings;
     element("list-title").textContent = view === "favorites" ? "Обране" : "Записи";
     element("import-browser").hidden = view !== "vault";
     importStatus.hidden = view !== "vault";
     renderList();
     if (generator && !generated.textContent) scheduleGenerate();
+    if (settings) loadSettings();
   }
   for (const button of nav) {
     button.addEventListener("click", () => {
@@ -530,6 +535,79 @@ function showDesktop(initialEntries) {
     element("name").focus();
     feedback("Пароль скопійовано й підставлено в новий запис.", false, status);
   }, generatorStatus));
+
+  const idleSelect = element("setting-idle");
+  const clipboardSelect = element("setting-clipboard");
+  const checkUpdateBtn = element("check-update");
+  const installUpdateBtn = element("install-update");
+
+  async function loadSettings() {
+    feedback("", false, settingsStatus);
+    try {
+      const info = await send("get_settings");
+      idleSelect.value = String(info.idle_seconds);
+      clipboardSelect.value = String(info.clipboard_seconds);
+      element("setting-version").textContent = "v" + info.version;
+      element("setting-mode").textContent = info.portable ? "Portable" : "Встановлена (Installed)";
+      element("setting-crypto").textContent = `v${info.vault_version} · Argon2id + XChaCha20-Poly1305`;
+      element("setting-vault-path").textContent = info.vault_path;
+    } catch (error) {
+      feedback(error.message, true, settingsStatus);
+    }
+  }
+
+  async function saveSettings() {
+    await run(async () => {
+      await send("save_settings", {
+        idle_seconds: Number(idleSelect.value),
+        clipboard_seconds: Number(clipboardSelect.value),
+      });
+      feedback("Налаштування збережено.", false, settingsStatus);
+    }, settingsStatus);
+  }
+
+  idleSelect.addEventListener("change", saveSettings);
+  clipboardSelect.addEventListener("change", saveSettings);
+
+  checkUpdateBtn.addEventListener("click", () => {
+    if (working) return;
+    working = true;
+    checkUpdateBtn.disabled = true;
+    installUpdateBtn.hidden = true;
+    updateStatus.classList.remove("error");
+    updateStatus.textContent = "Перевіряємо оновлення…";
+    send("check_update").then(info => {
+      if (info.available) {
+        updateStatus.textContent = `Доступне оновлення: v${info.latest} (поточна v${info.current}).`;
+        installUpdateBtn.hidden = false;
+      } else {
+        updateStatus.textContent = `Ви використовуєте останню версію (v${info.current}).`;
+      }
+    }).catch(error => {
+      updateStatus.classList.add("error");
+      updateStatus.textContent = error.message;
+    }).finally(() => {
+      working = false;
+      checkUpdateBtn.disabled = false;
+    });
+  });
+
+  installUpdateBtn.addEventListener("click", () => {
+    if (working) return;
+    working = true;
+    installUpdateBtn.disabled = true;
+    checkUpdateBtn.disabled = true;
+    updateStatus.classList.remove("error");
+    updateStatus.textContent = "Завантаження і перевірка SHA-256…";
+    send("install_update").catch(error => {
+      updateStatus.classList.add("error");
+      updateStatus.textContent = error.message;
+      working = false;
+      installUpdateBtn.disabled = false;
+      checkUpdateBtn.disabled = false;
+    });
+  });
+
   renderList();
 }
 
