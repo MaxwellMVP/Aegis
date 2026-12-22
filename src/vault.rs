@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
-use std::io::{Read, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
 
 use argon2::{Algorithm, Argon2, Params, Version};
@@ -58,6 +58,8 @@ pub struct Unlocked {
     pub version: u8,
     salt: [u8; 16],
     nonce: [u8; 24],
+    tag: [u8; 16],
+    file_len: u64,
     key: Zeroizing<[u8; 32]>,
     pub entries: Vec<Entry>,
 }
@@ -206,8 +208,12 @@ impl Store {
         Ok(bytes)
     }
 
-    fn read_header(&self) -> Result<(u8, [u8; 16], [u8; 24])> {
+    fn read_stamp(&self) -> Result<(u8, [u8; 16], [u8; 24], [u8; 16], u64)> {
         let mut file = File::open(self.folder.join("vault.aegis")).map_err(|_| IO_ERROR)?;
+        let len = file.metadata().map_err(|_| IO_ERROR)?.len();
+        if len < (HEADER + 16) as u64 || len > LIMIT as u64 {
+            return Err(INVALID_FILE);
+        }
         let mut header = [0u8; HEADER];
         file.read_exact(&mut header).map_err(|_| INVALID_FILE)?;
         if !header.starts_with(MAGIC_PREFIX) {
@@ -225,7 +231,10 @@ impl Store {
         salt.copy_from_slice(&header[salt_start..salt_start + 16]);
         let mut nonce = [0u8; 24];
         nonce.copy_from_slice(&header[HEADER - 24..HEADER]);
-        Ok((version, salt, nonce))
+        file.seek(SeekFrom::End(-16)).map_err(|_| IO_ERROR)?;
+        let mut tag = [0u8; 16];
+        file.read_exact(&mut tag).map_err(|_| IO_ERROR)?;
+        Ok((version, salt, nonce, tag, len))
     }
 
     pub fn create(&self, password: &str) -> Result<Unlocked> {
@@ -238,6 +247,8 @@ impl Store {
             version: CURRENT_VERSION,
             salt,
             nonce: [0; 24],
+            tag: [0; 16],
+            file_len: 0,
             key: derive_key(password, &salt, CURRENT_VERSION)?,
             entries: Vec::new(),
         };
@@ -245,7 +256,8 @@ impl Store {
         if self.exists()? {
             return Err("Сховище вже існує. Скористайся розблокуванням.");
         }
-        session.nonce = self.write(&session, &session.entries, false)?;
+        (session.nonce, session.tag, session.file_len) =
+            self.write(&session, &session.entries, false)?;
         Ok(session)
     }
 
@@ -255,11 +267,15 @@ impl Store {
         }
         let bytes = self.read()?;
         let (version, salt, nonce) = parse_header(&bytes)?;
+        let mut tag = [0u8; 16];
+        tag.copy_from_slice(&bytes[bytes.len() - 16..]);
         let key = derive_key(password, &salt, version)?;
         let mut session = Unlocked {
             version,
             salt,
             nonce,
+            tag,
+            file_len: bytes.len() as u64,
             key,
             entries: Vec::new(),
         };
@@ -268,14 +284,23 @@ impl Store {
     }
 
     pub fn refresh(&self, session: &mut Unlocked) -> Result<()> {
-        let (version, salt, nonce) = self.read_header()?;
-        if version == session.version && salt == session.salt && nonce == session.nonce {
+        let (version, salt, nonce, tag, file_len) = self.read_stamp()?;
+        if version == session.version
+            && salt == session.salt
+            && nonce == session.nonce
+            && tag == session.tag
+            && file_len == session.file_len
+        {
             return Ok(());
         }
         let bytes = self.read()?;
         let (_, _, full_nonce) = parse_header(&bytes)?;
+        let mut full_tag = [0u8; 16];
+        full_tag.copy_from_slice(&bytes[bytes.len() - 16..]);
         session.entries = session.decrypt(&bytes)?;
         session.nonce = full_nonce;
+        session.tag = full_tag;
+        session.file_len = bytes.len() as u64;
         Ok(())
     }
 
@@ -301,7 +326,8 @@ impl Store {
                 id
             }
         };
-        session.nonce = self.write(session, &entries, false)?;
+        (session.nonce, session.tag, session.file_len) =
+            self.write(session, &entries, false)?;
         session.entries = entries;
         Ok(id)
     }
@@ -338,7 +364,8 @@ impl Store {
                     entries.push(Entry::new(draft)?);
                 }
             }
-            session.nonce = self.write(session, &entries, false)?;
+            (session.nonce, session.tag, session.file_len) =
+                self.write(session, &entries, false)?;
         }
         session.entries = entries;
         Ok((added, duplicates, invalid))
@@ -353,7 +380,8 @@ impl Store {
             .ok_or("Запис більше не доступний.")?;
         if record.draft.favorite != favorite {
             record.draft.favorite = favorite;
-            session.nonce = self.write(session, &entries, false)?;
+            (session.nonce, session.tag, session.file_len) =
+                self.write(session, &entries, false)?;
         }
         session.entries = entries;
         Ok(())
@@ -364,7 +392,8 @@ impl Store {
         let mut entries = session.decrypt(&self.read()?)?;
         unchanged(&mut entries, original)?;
         entries.retain(|entry| entry.id != original.id);
-        session.nonce = self.write(session, &entries, false)?;
+        (session.nonce, session.tag, session.file_len) =
+            self.write(session, &entries, false)?;
         session.entries = entries;
         Ok(())
     }
@@ -406,6 +435,8 @@ impl Store {
             version,
             salt: old_salt,
             nonce: old_nonce,
+            tag: [0; 16],
+            file_len: 0,
             key: derive_key(current_password, &old_salt, version)?,
             entries: Vec::new(),
         };
@@ -415,15 +446,23 @@ impl Store {
             version: CURRENT_VERSION,
             salt: new_salt,
             nonce: [0; 24],
+            tag: [0; 16],
+            file_len: 0,
             key: derive_key(new_password, &new_salt, CURRENT_VERSION)?,
             entries,
         };
-        upgraded.nonce = self.write(&upgraded, &upgraded.entries, true)?;
+        (upgraded.nonce, upgraded.tag, upgraded.file_len) =
+            self.write(&upgraded, &upgraded.entries, true)?;
         *session = upgraded;
         Ok(())
     }
 
-    fn write(&self, session: &Unlocked, entries: &[Entry], refresh_backup: bool) -> Result<[u8; 24]> {
+    fn write(
+        &self,
+        session: &Unlocked,
+        entries: &[Entry],
+        refresh_backup: bool,
+    ) -> Result<([u8; 24], [u8; 16], u64)> {
         let nonce = random_bytes::<24>()?;
         let mut header = MAGIC_PREFIX.to_vec();
         header.push(session.version);
@@ -443,6 +482,9 @@ impl Store {
                 },
             )
             .map_err(|_| IO_ERROR)?;
+        let mut tag = [0u8; 16];
+        tag.copy_from_slice(&ciphertext[ciphertext.len() - 16..]);
+        let file_len = (header.len() + ciphertext.len()) as u64;
         let mut file = tempfile::NamedTempFile::new_in(&self.folder).map_err(|_| IO_ERROR)?;
         file.write_all(&header).map_err(|_| IO_ERROR)?;
         file.write_all(&ciphertext).map_err(|_| IO_ERROR)?;
@@ -456,7 +498,7 @@ impl Store {
         if refresh_backup {
             let _ = fs::copy(&vault_path, &backup_path);
         }
-        Ok(nonce)
+        Ok((nonce, tag, file_len))
     }
 }
 
@@ -630,10 +672,13 @@ mod tests {
             version: 1,
             salt,
             nonce: [0; 24],
+            tag: [0; 16],
+            file_len: 0,
             key: derive_key(password, &salt, 1).unwrap(),
             entries: Vec::new(),
         };
-        session.nonce = store.write(&session, &session.entries, false).unwrap();
+        (session.nonce, session.tag, session.file_len) =
+            store.write(&session, &session.entries, false).unwrap();
         store
             .save(
                 &mut session,
@@ -694,6 +739,8 @@ mod tests {
             version: unlocked.version,
             salt: bak_salt,
             nonce: [0; 24],
+            tag: [0; 16],
+            file_len: 0,
             key: derive_key(new_pw, &bak_salt, unlocked.version).unwrap(),
             entries: Vec::new(),
         };

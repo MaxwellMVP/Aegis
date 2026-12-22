@@ -44,7 +44,7 @@ pub struct Message {
     command: Command,
 }
 
-enum UiEvent {
+pub enum UiEvent {
     Request(Message),
     Invalid(u32),
     SystemLock,
