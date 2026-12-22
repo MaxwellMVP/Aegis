@@ -1,6 +1,6 @@
 use std::sync::{
-    Arc,
-    atomic::{AtomicU64, Ordering},
+    Arc, OnceLock,
+    atomic::{AtomicIsize, AtomicU64, Ordering},
 };
 use std::time::{Duration, Instant};
 
@@ -10,11 +10,17 @@ use serde_json::{Value, json};
 use tao::{
     dpi::{LogicalSize, PhysicalSize},
     event::{Event, WindowEvent},
-    event_loop::{ControlFlow, EventLoopBuilder},
-    platform::windows::{IconExtWindows, WindowBuilderExtWindows},
+    event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy},
+    platform::windows::{IconExtWindows, WindowBuilderExtWindows, WindowExtWindows},
     window::{Icon, WindowBuilder},
 };
-use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+use windows_sys::Win32::{
+    Foundation::{HWND, LPARAM, LRESULT, WPARAM},
+    UI::{
+        Shell::ShellExecuteW,
+        WindowsAndMessaging::{CallWindowProcW, GWLP_WNDPROC, SW_SHOWNORMAL, SetWindowLongPtrW, WNDPROC},
+    },
+};
 use wry::{WebViewBuilder, WebViewBuilderExtWindows, http};
 use zeroize::{Zeroize, Zeroizing};
 
@@ -38,9 +44,16 @@ pub struct Message {
     command: Command,
 }
 
-enum UiEvent {
+pub enum UiEvent {
     Request(Message),
     Invalid(u32),
+    SystemLock,
+    AsyncReply {
+        request_id: u32,
+        close: bool,
+        data: Data,
+        pending_update: Option<UpdateInfo>,
+    },
 }
 
 fn decode_message(body: &str) -> Option<UiEvent> {
@@ -100,6 +113,11 @@ pub enum Command {
     UpgradeVault {
         password: String,
     },
+    ChangePassword {
+        current_password: String,
+        new_password: String,
+        confirmation: String,
+    },
     ConfirmAdd {
         title: String,
     },
@@ -129,8 +147,62 @@ impl Outcome {
 
 pub trait Controller: 'static {
     fn handle(&mut self, command: Command) -> Outcome;
+    fn handle_async(
+        &mut self,
+        _request_id: u32,
+        command: Command,
+        _proxy: &EventLoopProxy<UiEvent>,
+    ) -> Option<Outcome> {
+        Some(self.handle(command))
+    }
+    fn finish_async(&mut self, _update: Option<UpdateInfo>) {}
     fn deadline(&self) -> Option<Instant>;
     fn expire(&mut self) -> bool;
+}
+
+static ORIG_WNDPROC: AtomicIsize = AtomicIsize::new(0);
+static LOCK_PROXY: OnceLock<EventLoopProxy<UiEvent>> = OnceLock::new();
+
+#[link(name = "wtsapi32")]
+unsafe extern "system" {
+    fn WTSRegisterSessionNotification(hwnd: HWND, flags: u32) -> i32;
+}
+
+unsafe extern "system" fn lock_wndproc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    const WM_POWERBROADCAST: u32 = 0x0218;
+    const PBT_APMSUSPEND: usize = 0x0004;
+    const WM_WTSSESSION_CHANGE: u32 = 0x02B1;
+    const WTS_SESSION_LOCK: usize = 0x7;
+
+    if (msg == WM_POWERBROADCAST && wparam == PBT_APMSUSPEND)
+        || (msg == WM_WTSSESSION_CHANGE && wparam == WTS_SESSION_LOCK)
+    {
+        if let Some(proxy) = LOCK_PROXY.get() {
+            let _ = proxy.send_event(UiEvent::SystemLock);
+        }
+    }
+    let orig = ORIG_WNDPROC.load(Ordering::Relaxed);
+    if orig != 0 {
+        let proc: WNDPROC = unsafe { std::mem::transmute(orig) };
+        unsafe { CallWindowProcW(proc, hwnd, msg, wparam, lparam) }
+    } else {
+        0
+    }
+}
+
+fn install_system_lock_hook(hwnd: isize, proxy: EventLoopProxy<UiEvent>) {
+    let _ = LOCK_PROXY.set(proxy);
+    let hwnd = hwnd as HWND;
+    unsafe {
+        let _ = WTSRegisterSessionNotification(hwnd, 0);
+        let prev = SetWindowLongPtrW(hwnd, GWLP_WNDPROC, lock_wndproc as *const () as isize);
+        ORIG_WNDPROC.store(prev, Ordering::Relaxed);
+    }
 }
 
 fn response_asset(url: &http::Uri, method: &http::Method) -> http::Response<Vec<u8>> {
@@ -174,6 +246,8 @@ pub fn run(
         .with_inner_size(LogicalSize::new(size[0], size[1]))
         .with_min_inner_size(LogicalSize::new(minimum[0], minimum[1]))
         .build(&event_loop)?;
+    install_system_lock_hook(window.hwnd(), proxy.clone());
+    let ipc_proxy = proxy.clone();
     let webview = WebViewBuilder::new()
         .with_https_scheme(true)
         .with_incognito(true)
@@ -188,7 +262,7 @@ pub fn run(
             let body = Zeroizing::new(request.into_body());
             if uri == URL && body.len() <= IPC_LIMIT {
                 if let Some(message) = decode_message(&body) {
-                    let _ = proxy.send_event(message);
+                    let _ = ipc_proxy.send_event(message);
                 }
             }
         })
@@ -215,16 +289,51 @@ pub fn run(
                 *flow = ControlFlow::Exit;
                 return;
             }
+            Event::UserEvent(UiEvent::SystemLock) => {
+                if controller.expire() {
+                    *flow = ControlFlow::Exit;
+                    return;
+                }
+                let _ = webview.evaluate_script("window.aegisLocked()");
+            }
+            Event::UserEvent(UiEvent::AsyncReply {
+                request_id,
+                close,
+                data,
+                pending_update,
+            }) => {
+                controller.finish_async(pending_update);
+                if close {
+                    controller.expire();
+                    *flow = ControlFlow::Exit;
+                    return;
+                }
+                if request_id != 0 {
+                    let response = match data {
+                        Ok(value) => json!({ "request_id": request_id, "value": value }),
+                        Err(error) => json!({ "request_id": request_id, "error": error }),
+                    };
+                    let response = Zeroizing::new(response.to_string());
+                    let mut script =
+                        Zeroizing::new(format!("window.aegisReply({})", response.as_str()));
+                    let _ = webview.evaluate_script(&script);
+                    script.zeroize();
+                }
+            }
             Event::UserEvent(message) => {
                 let (request_id, result) = match message {
                     UiEvent::Request(Message {
                         request_id,
                         command,
-                    }) => (request_id, controller.handle(command)),
+                    }) => match controller.handle_async(request_id, command, &proxy) {
+                        Some(outcome) => (request_id, outcome),
+                        None => return,
+                    },
                     UiEvent::Invalid(request_id) => (
                         request_id,
                         Outcome::open(Err("Aegis отримав некоректну команду.")),
                     ),
+                    UiEvent::SystemLock | UiEvent::AsyncReply { .. } => return,
                 };
                 if result.close {
                     *flow = ControlFlow::Exit;
@@ -384,6 +493,20 @@ impl Desktop {
                         store.upgrade_v2(session, &password)?;
                         Ok(json!({ "vault_version": session.version }))
                     }
+                    Command::ChangePassword {
+                        current_password,
+                        new_password,
+                        confirmation,
+                    } => {
+                        let current_password = Zeroizing::new(current_password);
+                        let new_password = Zeroizing::new(new_password);
+                        let confirmation = Zeroizing::new(confirmation);
+                        if *new_password != *confirmation {
+                            return Err("Нові майстер-паролі різняться.");
+                        }
+                        store.change_master_password(session, &current_password, &new_password)?;
+                        Ok(json!({ "vault_version": session.version }))
+                    }
                     Command::List => {
                         store.refresh(session)?;
                         Ok(metadata(&session.entries, None))
@@ -513,6 +636,82 @@ impl Desktop {
 impl Controller for Desktop {
     fn handle(&mut self, command: Command) -> Outcome {
         self.call(command)
+    }
+
+    fn handle_async(
+        &mut self,
+        request_id: u32,
+        command: Command,
+        proxy: &EventLoopProxy<UiEvent>,
+    ) -> Option<Outcome> {
+        match command {
+            Command::CheckUpdate => {
+                if self.session.is_none() {
+                    return Some(Outcome::open(Err("Спочатку розблокуй сховище.")));
+                }
+                self.deadline = Some(Instant::now() + self.idle_duration());
+                let portable = Store::is_portable();
+                let proxy = proxy.clone();
+                std::thread::spawn(move || {
+                    let event = match updater::check_update(portable) {
+                        Ok(info) => {
+                            let data = serde_json::to_value(&info)
+                                .map_err(|_| "Не вдалося обробити дані оновлення.");
+                            UiEvent::AsyncReply {
+                                request_id,
+                                close: false,
+                                data,
+                                pending_update: Some(info),
+                            }
+                        }
+                        Err(error) => UiEvent::AsyncReply {
+                            request_id,
+                            close: false,
+                            data: Err(error),
+                            pending_update: None,
+                        },
+                    };
+                    let _ = proxy.send_event(event);
+                });
+                None
+            }
+            Command::InstallUpdate => {
+                if self.session.is_none() {
+                    return Some(Outcome::open(Err("Спочатку розблокуй сховище.")));
+                }
+                let Some(info) = self.pending_update.clone() else {
+                    return Some(Outcome::open(Err("Спочатку перевір наявність оновлень.")));
+                };
+                self.deadline = Some(Instant::now() + self.idle_duration());
+                let portable = Store::is_portable();
+                let proxy = proxy.clone();
+                std::thread::spawn(move || {
+                    let event = match updater::install_update(portable, &info) {
+                        Ok(()) => UiEvent::AsyncReply {
+                            request_id,
+                            close: true,
+                            data: Ok(Value::Null),
+                            pending_update: None,
+                        },
+                        Err(error) => UiEvent::AsyncReply {
+                            request_id,
+                            close: false,
+                            data: Err(error),
+                            pending_update: None,
+                        },
+                    };
+                    let _ = proxy.send_event(event);
+                });
+                None
+            }
+            other => Some(self.call(other)),
+        }
+    }
+
+    fn finish_async(&mut self, update: Option<UpdateInfo>) {
+        if let Some(info) = update {
+            self.pending_update = Some(info);
+        }
     }
 
     fn deadline(&self) -> Option<Instant> {
