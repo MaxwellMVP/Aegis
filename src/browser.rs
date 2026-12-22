@@ -1,11 +1,12 @@
 use std::io::{self, Read, Write};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
 use crate::{
+    settings::Settings,
     ui::{self, Command, Controller, Data, Outcome},
     vault::{self, Draft, RateLimiter, Store, Unlocked},
 };
@@ -60,11 +61,12 @@ pub fn run() -> ui::WindowResult {
         if !store.exists()? {
             return Err("Спочатку відкрий Aegis на ПК і створи сховище.");
         }
+        let settings = Settings::load(store.folder());
         Ok(Dialog {
             store,
             request,
             session: None,
-            deadline: Instant::now() + ui::IDLE,
+            deadline: Instant::now() + Duration::from_secs(settings.idle_seconds),
             limiter: RateLimiter::default(),
         })
     })();

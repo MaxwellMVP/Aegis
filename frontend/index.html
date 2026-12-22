@@ -187,6 +187,12 @@
                 <input id="upgrade-master" type="password" placeholder="Майстер-пароль для переходу на v2" required maxlength="1024" autocomplete="off">
                 <button type="submit" id="upgrade-vault-btn">Оновити сховище до v2</button>
               </form>
+              <form id="change-password-form" class="upgrade-box" autocomplete="off">
+                <input id="pw-current" type="password" placeholder="Поточний майстер-пароль" required maxlength="1024" autocomplete="off">
+                <input id="pw-new" type="password" placeholder="Новий майстер-пароль (мін. 12 символів)" required minlength="12" maxlength="1024" autocomplete="new-password">
+                <input id="pw-confirm" type="password" placeholder="Повтори новий майстер-пароль" required minlength="12" maxlength="1024" autocomplete="new-password">
+                <button type="submit" id="change-password-btn">Змінити майстер-пароль</button>
+              </form>
             </section>
           </div>
           <section class="generator-card">

@@ -57,6 +57,7 @@ pub struct Store {
 pub struct Unlocked {
     pub version: u8,
     salt: [u8; 16],
+    nonce: [u8; 24],
     key: Zeroizing<[u8; 32]>,
     pub entries: Vec<Entry>,
 }
@@ -201,30 +202,42 @@ impl Store {
         file.take((LIMIT + 1) as u64)
             .read_to_end(&mut bytes)
             .map_err(|_| IO_ERROR)?;
-        if !bytes.starts_with(MAGIC_PREFIX) || bytes.len() < HEADER + 16 || bytes.len() > LIMIT {
+        parse_header(&bytes)?;
+        Ok(bytes)
+    }
+
+    fn read_header(&self) -> Result<(u8, [u8; 16], [u8; 24])> {
+        let mut file = File::open(self.folder.join("vault.aegis")).map_err(|_| IO_ERROR)?;
+        let mut header = [0u8; HEADER];
+        file.read_exact(&mut header).map_err(|_| INVALID_FILE)?;
+        if !header.starts_with(MAGIC_PREFIX) {
             return Err(INVALID_FILE);
         }
-        let version = bytes[MAGIC_PREFIX.len()];
+        let version = header[MAGIC_PREFIX.len()];
         if version == 0 {
             return Err(INVALID_FILE);
         }
         if version > CURRENT_VERSION {
             return Err("Це сховище створене новішою версією Aegis.");
         }
-        Ok(bytes)
+        let salt_start = MAGIC_PREFIX.len() + 1;
+        let mut salt = [0u8; 16];
+        salt.copy_from_slice(&header[salt_start..salt_start + 16]);
+        let mut nonce = [0u8; 24];
+        nonce.copy_from_slice(&header[HEADER - 24..HEADER]);
+        Ok((version, salt, nonce))
     }
 
     pub fn create(&self, password: &str) -> Result<Unlocked> {
-        if password.chars().count() < 12 || password.len() > 1024 || password.trim().is_empty() {
-            return Err("Майстер-пароль має містити щонайменше 12 символів і до 1024 байтів.");
-        }
+        validate_master_password(password)?;
         if self.exists()? {
             return Err("Сховище вже існує. Скористайся розблокуванням.");
         }
         let salt = random_bytes()?;
-        let session = Unlocked {
+        let mut session = Unlocked {
             version: CURRENT_VERSION,
             salt,
+            nonce: [0; 24],
             key: derive_key(password, &salt, CURRENT_VERSION)?,
             entries: Vec::new(),
         };
@@ -232,7 +245,7 @@ impl Store {
         if self.exists()? {
             return Err("Сховище вже існує. Скористайся розблокуванням.");
         }
-        self.write(&session, &session.entries)?;
+        session.nonce = self.write(&session, &session.entries, false)?;
         Ok(session)
     }
 
@@ -241,14 +254,12 @@ impl Store {
             return Err(CANNOT_UNLOCK);
         }
         let bytes = self.read()?;
-        let version = bytes[MAGIC_PREFIX.len()];
-        let salt_start = MAGIC_PREFIX.len() + 1;
-        let mut salt = [0; 16];
-        salt.copy_from_slice(&bytes[salt_start..salt_start + 16]);
+        let (version, salt, nonce) = parse_header(&bytes)?;
         let key = derive_key(password, &salt, version)?;
         let mut session = Unlocked {
             version,
             salt,
+            nonce,
             key,
             entries: Vec::new(),
         };
@@ -257,7 +268,14 @@ impl Store {
     }
 
     pub fn refresh(&self, session: &mut Unlocked) -> Result<()> {
-        session.entries = session.decrypt(&self.read()?)?;
+        let (version, salt, nonce) = self.read_header()?;
+        if version == session.version && salt == session.salt && nonce == session.nonce {
+            return Ok(());
+        }
+        let bytes = self.read()?;
+        let (_, _, full_nonce) = parse_header(&bytes)?;
+        session.entries = session.decrypt(&bytes)?;
+        session.nonce = full_nonce;
         Ok(())
     }
 
@@ -283,7 +301,7 @@ impl Store {
                 id
             }
         };
-        self.write(session, &entries)?;
+        session.nonce = self.write(session, &entries, false)?;
         session.entries = entries;
         Ok(id)
     }
@@ -320,7 +338,7 @@ impl Store {
                     entries.push(Entry::new(draft)?);
                 }
             }
-            self.write(session, &entries)?;
+            session.nonce = self.write(session, &entries, false)?;
         }
         session.entries = entries;
         Ok((added, duplicates, invalid))
@@ -335,7 +353,7 @@ impl Store {
             .ok_or("Запис більше не доступний.")?;
         if record.draft.favorite != favorite {
             record.draft.favorite = favorite;
-            self.write(session, &entries)?;
+            session.nonce = self.write(session, &entries, false)?;
         }
         session.entries = entries;
         Ok(())
@@ -346,7 +364,7 @@ impl Store {
         let mut entries = session.decrypt(&self.read()?)?;
         unchanged(&mut entries, original)?;
         entries.retain(|entry| entry.id != original.id);
-        self.write(session, &entries)?;
+        session.nonce = self.write(session, &entries, false)?;
         session.entries = entries;
         Ok(())
     }
@@ -355,38 +373,57 @@ impl Store {
         if session.version >= CURRENT_VERSION {
             return Err("Сховище вже використовує найновішу версію шифрування.");
         }
-        if password.len() > 1024 || password.is_empty() {
+        self.rekey(session, password, password, true)
+    }
+
+    pub fn change_master_password(
+        &self,
+        session: &mut Unlocked,
+        current_password: &str,
+        new_password: &str,
+    ) -> Result<()> {
+        validate_master_password(new_password)?;
+        self.rekey(session, current_password, new_password, false)
+    }
+
+    fn rekey(
+        &self,
+        session: &mut Unlocked,
+        current_password: &str,
+        new_password: &str,
+        require_older_version: bool,
+    ) -> Result<()> {
+        if current_password.len() > 1024 || current_password.is_empty() {
             return Err(CANNOT_UNLOCK);
         }
         let _guard = self.lock()?;
         let bytes = self.read()?;
-        let version = bytes[MAGIC_PREFIX.len()];
-        if version >= CURRENT_VERSION {
+        let (version, old_salt, old_nonce) = parse_header(&bytes)?;
+        if require_older_version && version >= CURRENT_VERSION {
             return Err("Сховище вже використовує найновішу версію шифрування.");
         }
-        let salt_start = MAGIC_PREFIX.len() + 1;
-        let mut old_salt = [0; 16];
-        old_salt.copy_from_slice(&bytes[salt_start..salt_start + 16]);
         let verify_session = Unlocked {
             version,
             salt: old_salt,
-            key: derive_key(password, &old_salt, version)?,
+            nonce: old_nonce,
+            key: derive_key(current_password, &old_salt, version)?,
             entries: Vec::new(),
         };
         let entries = verify_session.decrypt(&bytes)?;
         let new_salt = random_bytes()?;
-        let upgraded = Unlocked {
+        let mut upgraded = Unlocked {
             version: CURRENT_VERSION,
             salt: new_salt,
-            key: derive_key(password, &new_salt, CURRENT_VERSION)?,
+            nonce: [0; 24],
+            key: derive_key(new_password, &new_salt, CURRENT_VERSION)?,
             entries,
         };
-        self.write(&upgraded, &upgraded.entries)?;
+        upgraded.nonce = self.write(&upgraded, &upgraded.entries, true)?;
         *session = upgraded;
         Ok(())
     }
 
-    fn write(&self, session: &Unlocked, entries: &[Entry]) -> Result<()> {
+    fn write(&self, session: &Unlocked, entries: &[Entry], refresh_backup: bool) -> Result<[u8; 24]> {
         let nonce = random_bytes::<24>()?;
         let mut header = MAGIC_PREFIX.to_vec();
         header.push(session.version);
@@ -411,11 +448,15 @@ impl Store {
         file.write_all(&ciphertext).map_err(|_| IO_ERROR)?;
         file.as_file().sync_all().map_err(|_| IO_ERROR)?;
         let vault_path = self.folder.join("vault.aegis");
-        if vault_path.try_exists().unwrap_or(false) {
-            let _ = fs::copy(&vault_path, self.folder.join("vault.aegis.bak"));
+        let backup_path = self.folder.join("vault.aegis.bak");
+        if !refresh_backup && vault_path.try_exists().unwrap_or(false) {
+            let _ = fs::copy(&vault_path, &backup_path);
         }
         file.persist(&vault_path).map_err(|_| IO_ERROR)?;
-        Ok(())
+        if refresh_backup {
+            let _ = fs::copy(&vault_path, &backup_path);
+        }
+        Ok(nonce)
     }
 }
 
@@ -425,16 +466,14 @@ impl Unlocked {
     }
 
     fn decrypt(&self, bytes: &[u8]) -> Result<Vec<Entry>> {
-        let salt_start = MAGIC_PREFIX.len() + 1;
-        if bytes[MAGIC_PREFIX.len()] != self.version
-            || bytes[salt_start..salt_start + 16] != self.salt
-        {
+        let (version, salt, nonce) = parse_header(bytes)?;
+        if version != self.version || salt != self.salt {
             return Err("Сховище змінилось. Розблокуй його ще раз.");
         }
         let data = Zeroizing::new(
             self.cipher()
                 .decrypt(
-                    XNonce::from_slice(&bytes[HEADER - 24..HEADER]),
+                    XNonce::from_slice(&nonce),
                     Payload {
                         msg: &bytes[HEADER..],
                         aad: &bytes[..HEADER],
@@ -444,6 +483,32 @@ impl Unlocked {
         );
         serde_json::from_slice(&data).map_err(|_| INVALID_FILE)
     }
+}
+
+fn validate_master_password(password: &str) -> Result<()> {
+    if password.chars().count() < 12 || password.len() > 1024 || password.trim().is_empty() {
+        return Err("Майстер-пароль має містити щонайменше 12 символів і до 1024 байтів.");
+    }
+    Ok(())
+}
+
+fn parse_header(bytes: &[u8]) -> Result<(u8, [u8; 16], [u8; 24])> {
+    if !bytes.starts_with(MAGIC_PREFIX) || bytes.len() < HEADER + 16 || bytes.len() > LIMIT {
+        return Err(INVALID_FILE);
+    }
+    let version = bytes[MAGIC_PREFIX.len()];
+    if version == 0 {
+        return Err(INVALID_FILE);
+    }
+    if version > CURRENT_VERSION {
+        return Err("Це сховище створене новішою версією Aegis.");
+    }
+    let salt_start = MAGIC_PREFIX.len() + 1;
+    let mut salt = [0u8; 16];
+    salt.copy_from_slice(&bytes[salt_start..salt_start + 16]);
+    let mut nonce = [0u8; 24];
+    nonce.copy_from_slice(&bytes[HEADER - 24..HEADER]);
+    Ok((version, salt, nonce))
 }
 
 fn unchanged<'a>(entries: &'a mut [Entry], original: &Entry) -> Result<&'a mut Entry> {
@@ -564,10 +629,11 @@ mod tests {
         let mut session = Unlocked {
             version: 1,
             salt,
+            nonce: [0; 24],
             key: derive_key(password, &salt, 1).unwrap(),
             entries: Vec::new(),
         };
-        store.write(&session, &session.entries).unwrap();
+        session.nonce = store.write(&session, &session.entries, false).unwrap();
         store
             .save(
                 &mut session,
@@ -591,5 +657,46 @@ mod tests {
         assert_eq!(reopened.version, 2);
         assert_eq!(reopened.entries.len(), 1);
         assert_eq!(reopened.entries[0].draft.title, "Legacy");
+    }
+
+    #[test]
+    fn master_password_change_rekeys_and_updates_backup() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store {
+            folder: folder.path().to_owned(),
+        };
+        let old_pw = "initial master password";
+        let new_pw = "rotated master password";
+        let mut session = store.create(old_pw).unwrap();
+        store
+            .save(
+                &mut session,
+                None,
+                Draft {
+                    title: "Account".into(),
+                    username: "user".into(),
+                    password: "secret".into(),
+                    origin: "https://example.test".into(),
+                    notes: String::new(),
+                    favorite: false,
+                },
+            )
+            .unwrap();
+        assert!(store.change_master_password(&mut session, "wrong", new_pw).is_err());
+        assert!(store.change_master_password(&mut session, old_pw, "short").is_err());
+        store.change_master_password(&mut session, old_pw, new_pw).unwrap();
+        assert!(store.unlock(old_pw).is_err());
+        let unlocked = store.unlock(new_pw).unwrap();
+        assert_eq!(unlocked.entries.len(), 1);
+        let bak = fs::read(folder.path().join("vault.aegis.bak")).unwrap();
+        let (_, bak_salt, _) = parse_header(&bak).unwrap();
+        let bak_session = Unlocked {
+            version: unlocked.version,
+            salt: bak_salt,
+            nonce: [0; 24],
+            key: derive_key(new_pw, &bak_salt, unlocked.version).unwrap(),
+            entries: Vec::new(),
+        };
+        assert_eq!(bak_session.decrypt(&bak).unwrap().len(), 1);
     }
 }

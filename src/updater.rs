@@ -4,10 +4,10 @@ use std::path::Path;
 use std::process::Command;
 
 use serde::{Deserialize, Serialize};
+use url::Url;
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const LATEST_API: &str = "https://api.github.com/repos/MaxwellMVP/Aegis/releases/latest";
-const ALLOWED_PREFIX: &str = "https://github.com/MaxwellMVP/Aegis/releases/download/";
 
 #[derive(Clone, Debug, Serialize)]
 pub struct UpdateInfo {
@@ -55,15 +55,44 @@ fn is_newer(latest: &str, current: &str) -> bool {
     }
 }
 
-fn allowed_download_url(url: &str) -> bool {
-    url.starts_with(ALLOWED_PREFIX)
-        && !url.contains('"')
-        && !url.contains('\'')
-        && !url.contains('\n')
-        && !url.contains('\r')
+fn allowed_download_url(raw: &str) -> bool {
+    let lower = raw.to_ascii_lowercase();
+    if raw.contains(['"', '\'', '\n', '\r'])
+        || raw.contains("..")
+        || lower.contains("%2e")
+        || lower.contains('\\')
+    {
+        return false;
+    }
+    let Ok(parsed) = Url::parse(raw) else {
+        return false;
+    };
+    parsed.scheme() == "https"
+        && parsed.host_str() == Some("github.com")
+        && parsed.port().is_none()
+        && parsed.username().is_empty()
+        && parsed.password().is_none()
+        && parsed.query().is_none()
+        && parsed.fragment().is_none()
+        && parsed
+            .path()
+            .starts_with("/MaxwellMVP/Aegis/releases/download/")
+}
+
+pub fn cleanup_old_updates() {
+    let Ok(entries) = fs::read_dir(std::env::temp_dir()) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        if name.to_string_lossy().starts_with("aegis-update-") {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
 }
 
 pub fn check_update(portable: bool) -> Result<UpdateInfo, &'static str> {
+    cleanup_old_updates();
     let script = format!(
         "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; \
          [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); \
@@ -229,17 +258,37 @@ fn launch_portable_updater(temp_dir: &Path, zip_path: &Path) -> Result<(), &'sta
     let script_path = temp_dir.join("apply-update.ps1");
     let script = r#"param([int]$ParentPid, [string]$ZipPath, [string]$InstallDir, [string]$ExePath, [string]$TempDir)
 $ErrorActionPreference = 'Stop'
-for ($i = 0; $i -lt 60; $i++) {
+for ($i = 0; $i -lt 240; $i++) {
   if (!(Get-Process -Id $ParentPid -ErrorAction SilentlyContinue)) { break }
   Start-Sleep -Milliseconds 250
 }
 $stage = Join-Path $TempDir 'stage'
 Expand-Archive -LiteralPath $ZipPath -DestinationPath $stage -Force
-Get-ChildItem -LiteralPath $stage -Force | ForEach-Object {
-  if ($_.Name -ne 'data' -and $_.Name -ne '.portable') {
-    $dest = Join-Path $InstallDir $_.Name
-    Copy-Item -LiteralPath $_.FullName -Destination $dest -Recurse -Force
+$backup = @()
+try {
+  Get-ChildItem -LiteralPath $stage -Force | ForEach-Object {
+    if ($_.Name -ne 'data' -and $_.Name -ne '.portable') {
+      $dest = Join-Path $InstallDir $_.Name
+      if (Test-Path -LiteralPath $dest) {
+        $old = "$dest.old"
+        if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Recurse -Force }
+        Move-Item -LiteralPath $dest -Destination $old -Force
+        $backup += ,@($dest, $old)
+      }
+      Copy-Item -LiteralPath $_.FullName -Destination $dest -Recurse -Force
+    }
   }
+  foreach ($pair in $backup) {
+    Remove-Item -LiteralPath $pair[1] -Recurse -Force -ErrorAction SilentlyContinue
+  }
+} catch {
+  foreach ($pair in $backup) {
+    if (Test-Path -LiteralPath $pair[1]) {
+      Remove-Item -LiteralPath $pair[0] -Recurse -Force -ErrorAction SilentlyContinue
+      Move-Item -LiteralPath $pair[1] -Destination $pair[0] -Force -ErrorAction SilentlyContinue
+    }
+  }
+  throw
 }
 Start-Process -FilePath $ExePath
 Start-Sleep -Seconds 2
@@ -289,6 +338,9 @@ mod tests {
         assert!(!allowed_download_url("https://evil.example.com/setup.exe"));
         assert!(!allowed_download_url(
             "https://github.com/MaxwellMVP/Aegis/releases/download/v0.5.1/a.exe';calc"
+        ));
+        assert!(!allowed_download_url(
+            "https://github.com/MaxwellMVP/Aegis/releases/download/../../../other/repo/a.exe"
         ));
     }
 }

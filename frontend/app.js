@@ -542,6 +542,10 @@ function showDesktop(initialEntries) {
   const installUpdateBtn = element("install-update");
   const upgradeForm = element("upgrade-vault-form");
   const upgradeMaster = element("upgrade-master");
+  const changePasswordForm = element("change-password-form");
+  const pwCurrent = element("pw-current");
+  const pwNew = element("pw-new");
+  const pwConfirm = element("pw-confirm");
 
   async function loadSettings() {
     feedback("", false, settingsStatus);
@@ -555,10 +559,25 @@ function showDesktop(initialEntries) {
       element("setting-vault-path").textContent = info.vault_path;
       upgradeForm.hidden = info.vault_version >= 2;
       upgradeMaster.value = "";
+      changePasswordForm.reset();
     } catch (error) {
       feedback(error.message, true, settingsStatus);
     }
   }
+
+  changePasswordForm.addEventListener("submit", event => {
+    event.preventDefault();
+    run(async () => {
+      const current_password = pwCurrent.value;
+      const new_password = pwNew.value;
+      const confirmation = pwConfirm.value;
+      changePasswordForm.reset();
+      const result = await send("change_password", { current_password, new_password, confirmation });
+      element("setting-crypto").textContent = `v${result.vault_version} · Argon2id + XChaCha20-Poly1305`;
+      upgradeForm.hidden = true;
+      feedback("Майстер-пароль змінено, сховище та бекап оновлено.", false, settingsStatus);
+    }, settingsStatus);
+  });
 
   upgradeForm.addEventListener("submit", event => {
     event.preventDefault();
@@ -626,6 +645,12 @@ function showDesktop(initialEntries) {
 
   renderList();
 }
+
+document.addEventListener("keydown", event => {
+  if (event.key === "F5" || ((event.ctrlKey || event.metaKey) && ["r", "p"].includes(event.key.toLowerCase()))) {
+    event.preventDefault();
+  }
+});
 
 send("state").then(state => {
   if (state.mode === "desktop") {
