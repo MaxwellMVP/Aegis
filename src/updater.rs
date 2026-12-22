@@ -187,7 +187,7 @@ pub fn install_update(portable: bool, info: &UpdateInfo) -> Result<(), &'static 
         launch_portable_updater(&temp_dir, &asset_path)?;
     } else {
         Command::new(&asset_path)
-            .args(["/SILENT", "/CLOSEAPPLICATIONS", "/RESTARTAPPLICATIONS"])
+            .args(["/SILENT", "/CLOSEAPPLICATIONS", "/AUTOUPDATE=1"])
             .spawn()
             .map_err(|_| "Не вдалося запустити інсталятор оновлення.")?;
     }

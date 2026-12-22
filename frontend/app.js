@@ -543,9 +543,21 @@ function showDesktop(initialEntries) {
   const upgradeForm = element("upgrade-vault-form");
   const upgradeMaster = element("upgrade-master");
   const changePasswordForm = element("change-password-form");
+  const toggleChangePasswordBtn = element("toggle-change-password");
+  const cancelChangePasswordBtn = element("cancel-change-password");
   const pwCurrent = element("pw-current");
   const pwNew = element("pw-new");
   const pwConfirm = element("pw-confirm");
+
+  function setChangePasswordOpen(open) {
+    changePasswordForm.reset();
+    changePasswordForm.hidden = !open;
+    toggleChangePasswordBtn.hidden = open;
+    if (open) pwCurrent.focus();
+  }
+
+  toggleChangePasswordBtn.addEventListener("click", () => setChangePasswordOpen(true));
+  cancelChangePasswordBtn.addEventListener("click", () => setChangePasswordOpen(false));
 
   async function loadSettings() {
     feedback("", false, settingsStatus);
@@ -559,7 +571,7 @@ function showDesktop(initialEntries) {
       element("setting-vault-path").textContent = info.vault_path;
       upgradeForm.hidden = info.vault_version >= 2;
       upgradeMaster.value = "";
-      changePasswordForm.reset();
+      setChangePasswordOpen(false);
     } catch (error) {
       feedback(error.message, true, settingsStatus);
     }
@@ -571,10 +583,10 @@ function showDesktop(initialEntries) {
       const current_password = pwCurrent.value;
       const new_password = pwNew.value;
       const confirmation = pwConfirm.value;
-      changePasswordForm.reset();
       const result = await send("change_password", { current_password, new_password, confirmation });
       element("setting-crypto").textContent = `v${result.vault_version} · Argon2id + XChaCha20-Poly1305`;
       upgradeForm.hidden = true;
+      setChangePasswordOpen(false);
       feedback("Майстер-пароль змінено, сховище та бекап оновлено.", false, settingsStatus);
     }, settingsStatus);
   });

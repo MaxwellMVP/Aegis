@@ -1,6 +1,6 @@
 #define MyAppName "Aegis"
 #ifndef MyAppVersion
-  #define MyAppVersion "0.7.0"
+  #define MyAppVersion "0.7.1"
 #endif
 #define MyAppPublisher "MaxwellMVP"
 #define MyAppURL "https://github.com/MaxwellMVP/Aegis"
@@ -52,6 +52,7 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 [Run]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\Connect-Browser.ps1"""; Tasks: connectbrowser; Flags: runhidden waituntilterminated
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait; Check: IsAutoUpdate
 
 [UninstallRun]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\Connect-Browser.ps1"" -Disconnect"; Flags: runhidden waituntilterminated; RunOnceId: "DisconnectBrowser"
@@ -103,9 +104,14 @@ begin
   Exec('explorer.exe', '/select,"' + ExtDir + '"', '', SW_SHOWNORMAL, ewNoWait, ResultCode);
 end;
 
+function IsAutoUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:AUTOUPDATE|0}') = '1';
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if (CurStep = ssPostInstall) and WizardIsTaskSelected('connectbrowser') then
+  if (CurStep = ssPostInstall) and WizardIsTaskSelected('connectbrowser') and not IsAutoUpdate then
   begin
     OpenExtensionSetup;
   end;
