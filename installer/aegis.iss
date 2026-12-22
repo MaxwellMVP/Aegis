@@ -1,6 +1,6 @@
 #define MyAppName "Aegis"
 #ifndef MyAppVersion
-  #define MyAppVersion "0.7.0"
+  #define MyAppVersion "0.7.1"
 #endif
 #define MyAppPublisher "MaxwellMVP"
 #define MyAppURL "https://github.com/MaxwellMVP/Aegis"
