@@ -76,8 +76,9 @@ Extract **`Aegis-*-Windows-x64-Portable.zip`** to any folder or USB drive:
 ## Security
 
 - **Cryptography:** `Argon2id` key derivation (`128 MiB`, `t=3`, `p=2` for v2 vaults; backward-compatible with v1) + `XChaCha20-Poly1305` authenticated encryption with header AAD.
-- **Memory & Clipboard:** Keys and secrets use `zeroize`. Copied passwords are excluded from Windows clipboard history (`Win+V` / cloud sync) and automatically cleared after **20 seconds** or upon locking/closing.
-- **Brute-Force Protection:** Exponential backoff rate-limiting on failed unlock attempts before key derivation runs.
+- **Memory & Clipboard:** Best-effort zeroization of keys and buffers in Rust (`zeroize`). Copied passwords are excluded from Windows clipboard history (`Win+V` / cloud sync) and automatically cleared after a configurable delay (default **20s**) or upon locking/closing.
+- **Auto-Lock & Brute-Force Protection:** Locks automatically on inactivity, Windows session lock (`Win+L`), or system sleep, with stepped rate-limiting on failed unlock attempts.
+- **Updates:** Checks GitHub Releases over HTTPS and verifies download integrity against `SHA256SUMS.txt` before launching the update.
 - **Atomic Writes & Backups:** Vault updates write to a temporary file, `sync_all()`, back up the previous vault to `vault.aegis.bak`, and atomically persist.
 - **Strict WebView2 Isolation:** Custom `aegis://localhost/` protocol, strict CSP (`default-src 'none'`), incognito WebView2 mode, and `deny_unknown_fields` on all IPC commands.
 
